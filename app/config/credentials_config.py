@@ -50,6 +50,11 @@ class Config(BaseModel):
     SUPABASE_TABLE_QUALIFIED_LEADS: str = Field(
         default=env("SUPABASE_TABLE_QUALIFIED_LEADS", "qualified_leads")
     )
+    SUPABASE_TABLE_AESTHETIC_MESSAGES: str = Field(default=env("SUPABASE_TABLE_AESTHETIC_MESSAGES", "messages"))
+
+    REDIS_PORT: int = Field(default=int(env("REDIS_PORT", "6379")))
+    REDIS_USERNAME: str = Field(default=env("REDIS_USERNAME", "default"))
+    REDIS_PASSWORD: str = Field(default=env("REDIS_PASSWORD", ""))
 
 
 config = Config()
