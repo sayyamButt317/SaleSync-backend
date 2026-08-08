@@ -1,9 +1,17 @@
+import utils.net
+import utils.clients
+import utils.http_session
+import utils.transport
+import utils.session
 import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
-from app.api.api import api_router
-from app.db.connection import close, connect
 import uvicorn
+
+from app.api.api import api_router
+from app.core.redis import close_redis, initialize_redis
+from app.db.connection import close, connect
 
 logging.basicConfig(
     level=logging.INFO,
@@ -15,7 +23,9 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     connect()
+    await initialize_redis(app)
     yield
+    await close_redis(app)
     close()
 
 

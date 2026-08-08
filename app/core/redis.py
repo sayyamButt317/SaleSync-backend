@@ -1,39 +1,51 @@
+from contextlib import AsyncExitStack
+from typing import Any
+
 from langgraph.checkpoint.redis.aio import AsyncRedisSaver
-from app.agents.Whatsapp.graph.whatsapp_graph import graph
+import redis.asyncio as aioredis
+
+from app.agents.aesthetic.graph.aesthetic_graph import aesthetic_graph
 from app.config.credentials_config import config
-import redis.asyncio as redis
 from app.utils.printcolors import Colors
 
 
-async def Initialize_redis(app):
-    if hasattr(app.state, "whatsapp_agent"):
+async def initialize_redis(app: Any) -> None:
+    if getattr(app.state, "aesthetic_agent", None) is not None:
         return
 
-    contextmanager = AsyncRedisSaver.from_conn_string(
-        config.REDIS_URL,
-        ttl={"default_ttl": 86400},  # 1 day
-    )
-    checkpointer = await contextmanager.__aenter__()
-    app.state.whatsapp_agent = graph.compile(checkpointer=checkpointer)
-    print(f"{Colors.GREEN}Redis initialized successfully")
-    print("--------------------------------")
+    stack = AsyncExitStack()
+    await stack.__aenter__()
+    try:
+        checkpointer = await stack.enter_async_context(
+            AsyncRedisSaver.from_conn_string(
+                config.REDIS_URL,
+                ttl={"default_ttl": 86400},  # 1 day
+            )
+        )
+        await checkpointer.asetup()
+        app.state.redis_exit_stack = stack
+        app.state.aesthetic_agent = aesthetic_graph.compile(checkpointer=checkpointer)
+        print(f"{Colors.GREEN}Redis initialized successfully")
+        print("--------------------------------")
+    except Exception:
+        await stack.aclose()
+        raise
 
 
-async def initialize_negotiation_redis(app, graph):
-    if hasattr(app.state, "whatsapp_negotiation_agent"):
-        return
-    contextmanager = AsyncRedisSaver.from_conn_string(
-        config.REDIS_URL, ttl={"default_ttl": 300}
-    )
-    checkpointer = await contextmanager.__aenter__()
-    app.state.whatsapp_negotiation_agent = graph.compile(checkpointer=checkpointer)
-    print(f"{Colors.GREEN}Negotiation Redis initialized successfully")
+async def close_redis(app: Any) -> None:
+    stack = getattr(app.state, "redis_exit_stack", None)
+    if stack is not None:
+        await stack.aclose()
+        app.state.redis_exit_stack = None
 
 
-async def redis_info():
-    r = redis.from_url(config.REDIS_URL)
-    info = await r.info("memory")
-    return {
-        "used_memory_mb": info["used_memory"] / (1024 * 1024),
-        "keys": await r.dbsize(),
-    }
+async def redis_info() -> dict[str, float | int]:
+    r = aioredis.from_url(config.REDIS_URL)
+    try:
+        info = await r.info("memory")
+        return {
+            "used_memory_mb": info["used_memory"] / (1024 * 1024),
+            "keys": await r.dbsize(),
+        }
+    finally:
+        await r.aclose()
