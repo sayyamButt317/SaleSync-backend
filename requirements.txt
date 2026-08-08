@@ -18,4 +18,5 @@ supabase
 pydantic>=2.9.0
 colorlog
 boto3
+psycopg2-binary
 
