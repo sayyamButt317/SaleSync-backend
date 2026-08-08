@@ -5,4 +5,4 @@ from app.agents.realestate.Nodes.questions import ask_slot
 
 
 async def AskFinancingNode(state: RealEstateState) -> Command:
-    return ask_slot(state, "financing")
+    return await ask_slot(state, "financing")

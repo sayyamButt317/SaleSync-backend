@@ -6,10 +6,14 @@ Handles the terminal states of the graph:
   - No matches           -> acknowledge and offer to widen the search.
 """
 
+import logging
+
 from langgraph.graph import END
 from langgraph.types import Command
 
 from app.agents.realestate.state.agentstate import RealEstateState
+
+log = logging.getLogger("realestate.response")
 
 
 def _format_property(p: dict, language: str) -> str:
@@ -26,6 +30,8 @@ def _format_property(p: dict, language: str) -> str:
 async def GenerateResponseNode(state: RealEstateState) -> Command:
     language = state.get("language", "en")
     matches = state.get("matched_properties") or []
+    log.info("Generating response | lang=%s | matches=%d | appointment=%s",
+             language, len(matches), state.get("appointment_status"))
 
     # 1. Viewing confirmation.
     if state.get("appointment_status") == "requested":

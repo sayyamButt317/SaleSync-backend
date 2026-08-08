@@ -11,6 +11,8 @@ Cross-turn memory is provided by the graph's Redis checkpointer (keyed by
 thread_id), so slots collected on previous turns persist automatically.
 """
 
+import logging
+
 from pydantic import BaseModel, Field
 from typing_extensions import Literal
 from langchain_core.prompts import ChatPromptTemplate
@@ -25,6 +27,8 @@ from app.agents.realestate.state.agentstate import (
 )
 
 # Maps a slot name to the node that asks for it.
+log = logging.getLogger("realestate.qualifier")
+
 SLOT_TO_NODE: dict[str, str] = {
     "budget": "ask_budget",
     "investor_type": "ask_investor_type",
@@ -122,46 +126,57 @@ async def _assess_reason(message: str) -> str:
 
 
 async def LeadQualifierNode(state: RealEstateState) -> Command:
+    log.info("── LeadQualifier | message: %s", state["message"][:80])
     try:
         extracted = await SLOT_EXTRACTOR.ainvoke({"message": state["message"]})
-    except Exception as exc:  # pragma: no cover - defensive
-        print(f"[LeadQualifierNode] extraction failed: {exc}")
+    except Exception as exc:
+        log.error("Slot extraction failed: %s", exc)
         extracted = {}
 
-    # Merge only newly-found slots that aren't already set.
     update: dict = {}
     for slot in REQUIRED_SLOTS:
         value = getattr(extracted, slot, None)
         if value is None:
             continue
-        value = getattr(value, "value", value)  # enum -> str
+        value = getattr(value, "value", value)
         if value and not state.get(slot):
             update[slot] = value
 
+    if update:
+        log.info("Slots extracted this turn: %s", update)
+    else:
+        log.debug("No new slots extracted")
+
     merged = {**state, **update}
     remaining = missing_slots(merged)
+    log.info("Remaining slots: %s", remaining)
 
     if remaining:
         next_slot = remaining[0]
-        # If this message contributed no answer AND we already asked for this same
-        # slot last turn, the buyer said something irrelevant/angry/unclear. Assess
-        # it so the ask node can re-prompt gently instead of repeating robotically.
+
+        if not update and not state.get("last_asked_slot"):
+            log.info("First message — routing → greet_user")
+            return Command(update={}, goto="greet_user")
+
         reason = None
         if not update and state.get("last_asked_slot") == next_slot:
             reason = await _assess_reason(state["message"])
+            log.info("Guardrail triggered — reason: %s", reason)
+
+        log.info("Routing → %s", SLOT_TO_NODE[next_slot])
         return Command(
             update={**update, "reask_reason": reason},
             goto=SLOT_TO_NODE[next_slot],
         )
 
-    # All slots collected. If matches were already presented on a previous turn
-    # and the buyer is now confirming, route straight to booking; otherwise match.
     if state.get("matched_properties"):
         try:
             intent = await BOOKING_CLASSIFIER.ainvoke({"message": state["message"]})
             if getattr(intent, "wants_viewing", False):
+                log.info("Booking intent confirmed → book_viewing")
                 return Command(update=update, goto="book_viewing")
-        except Exception as exc:  # pragma: no cover - defensive
-            print(f"[LeadQualifierNode] booking intent check failed: {exc}")
+        except Exception as exc:
+            log.error("Booking intent check failed: %s", exc)
 
+    log.info("All slots filled → property_matcher")
     return Command(update=update, goto="property_matcher")

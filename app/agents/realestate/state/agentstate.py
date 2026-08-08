@@ -95,7 +95,7 @@ class SlotExtraction(BaseModel):
 # ---------------------------------------------------------------------------
 class PropertyDetails(TypedDict, total=False):
     property_id: str
-    company_name: str
+    company_id: str
     property_type: str
     location: str
     price: float
@@ -121,8 +121,8 @@ class LeadQualifier(TypedDict, total=False):
 class RealEstateState(TypedDict):
     # --- input / tenancy ---
     message: str                         # latest inbound user message
-    thread_id: NotRequired[str]          # WhatsApp sender id (checkpoint key)
-    company_name: NotRequired[str]       # tenant scope
+    session_id: NotRequired[str]         # buyer session id (checkpoint key)
+    company_id: NotRequired[str]         # tenant scope (UUID of businessDetails row)
     customer_name: NotRequired[str | None]  # buyer display name
     phone_number: NotRequired[str | None]
 

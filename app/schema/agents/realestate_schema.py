@@ -3,17 +3,23 @@ from pydantic import BaseModel, Field
 
 class RealEstateChatRequest(BaseModel):
     message: str = Field(..., description="The customer's latest message.")
-    thread_id: str | None = Field(
+    session_id: str | None = Field(
         None,
-        description="Conversation id (e.g. the customer's WhatsApp number). "
+        description="Buyer's session id (e.g. their WhatsApp number or any unique string). "
         "Keep it constant across turns so the agent remembers the conversation.",
+    )
+    company_id: str | None = Field(
+        None,
+        description="UUID of your business (from businessDetails.id). "
+        "The agent only searches properties linked to this company.",
     )
 
     model_config = {
         "json_schema_extra": {
             "example": {
                 "message": "Hi, I want to buy an apartment",
-                "thread_id": "buyer-1",
+                "session_id": "buyer-001",
+                "company_id": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
             }
         }
     }

@@ -10,6 +10,8 @@ Timeline urgency is classified by a small structured LLM call so it works on
 free-text answers in both English and Arabic.
 """
 
+import logging
+
 from pydantic import BaseModel, Field
 from typing_extensions import Literal
 from langchain_core.prompts import ChatPromptTemplate
@@ -17,6 +19,8 @@ from langchain_openai import ChatOpenAI
 from langgraph.types import Command
 
 from app.agents.realestate.state.agentstate import RealEstateState, LeadTier
+
+log = logging.getLogger("realestate.scorer")
 
 
 class TimelineUrgency(BaseModel):
@@ -48,15 +52,19 @@ TIER_SCORE = {LeadTier.HOT.value: 0.9, LeadTier.WARM.value: 0.6, LeadTier.COLD.v
 
 async def LeadScorerNode(state: RealEstateState) -> Command:
     has_fit = bool(state.get("matched_properties"))
+    match_count = len(state.get("matched_properties") or [])
+    log.info("Scoring lead | matches=%d | timeline=%s", match_count, state.get("move_timeline"))
 
     try:
         result = await URGENCY_CLASSIFIER.ainvoke(
             {"timeline": state.get("move_timeline") or ""}
         )
         urgency = getattr(result, "urgency", "unknown")
-    except Exception as exc:  # pragma: no cover - defensive
-        print(f"[LeadScorerNode] urgency classify failed: {exc}")
+    except Exception as exc:
+        log.error("Urgency classification failed: %s", exc)
         urgency = "unknown"
+
+    log.info("Timeline urgency: %s", urgency)
 
     if has_fit and urgency == "near":
         tier = LeadTier.HOT.value
@@ -65,6 +73,7 @@ async def LeadScorerNode(state: RealEstateState) -> Command:
     else:
         tier = LeadTier.WARM.value
 
+    log.info("Lead tier: %s (score=%.1f)", tier, TIER_SCORE[tier])
     return Command(
         update={"lead_tier": tier, "lead_score": TIER_SCORE[tier]},
         goto="save_lead",

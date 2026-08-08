@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
-import time
-
 from app.agents.realestate.graph.realestate_graph import graph, realestate_graph_app
 from app.agents.realestate.state.agentstate import RealEstateState
 from app.config.credentials_config import config
+
+# Only these fields are returned to the API caller. Everything else
+# (collected slots, internal routing flags, input echo) stays internal.
+_OUTPUT_KEYS = {"response", "lead_tier", "matched_properties", "lead_id", "appointment_status", "error"}
 
 # Cache the checkpointer-backed app so we don't rebuild the Redis connection
 # on every request.
@@ -41,27 +42,14 @@ async def _get_app():
 
 
 async def RealEstateInvoke(payload: RealEstateState):
-    start_time = time.time()
     app = await _get_app()
 
-    # thread_id scopes the conversation memory (one buyer = one thread).
-    thread_id = payload.get("thread_id") or payload.get("phone_number")
-    run_config = {"configurable": {"thread_id": thread_id}} if thread_id else {}
+    # session_id scopes the conversation memory (one buyer = one session).
+    session_id = payload.get("session_id") or payload.get("phone_number")
+    run_config = {"configurable": {"thread_id": session_id}} if session_id else {}
 
     try:
         final_state = await app.ainvoke(payload, config=run_config)
-        final_state["_meta"] = {
-            "status": "success",
-            "duration_sec": round(time.time() - start_time, 3),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }
-        return final_state
+        return {k: final_state[k] for k in _OUTPUT_KEYS if k in final_state}
     except Exception as exc:
-        return {
-            "error": str(exc),
-            "_meta": {
-                "status": "failed",
-                "duration_sec": round(time.time() - start_time, 3),
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            },
-        }
+        return {"error": str(exc)}

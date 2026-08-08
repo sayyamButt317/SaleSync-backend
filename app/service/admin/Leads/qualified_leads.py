@@ -5,7 +5,7 @@ from app.core.exception import InternalServerErrorException
 from app.db.connection import get_supabase
 
 
-async def get_qualified_leads(company_name: str | None = None) -> list[dict]:
+async def get_qualified_leads(company_id: str | None = None) -> list[dict]:
     """Return qualified leads, newest first, optionally scoped to one company."""
     try:
         supabase = get_supabase()
@@ -14,8 +14,8 @@ async def get_qualified_leads(company_name: str | None = None) -> list[dict]:
             .select("*")
             .order("created_at", desc=True)
         )
-        if company_name:
-            query = query.eq("company_name", company_name)
+        if company_id:
+            query = query.eq("company_id", company_id)
         result = query.execute()
         return result.data or []
     except Exception as e:

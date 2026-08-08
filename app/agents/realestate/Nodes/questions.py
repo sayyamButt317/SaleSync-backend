@@ -1,3 +1,5 @@
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_openai import ChatOpenAI
 from langgraph.graph import END
 from langgraph.types import Command
 
@@ -30,11 +32,8 @@ SLOT_QUESTIONS: dict[str, dict[str, str]] = {
     },
 }
 
-
-# Gentle, de-escalating prefixes used when the buyer's last reply didn't answer
-# the question (angry/abusive, off-topic, or unclear). Keyed by guardrail reason
-# then language. The agent stays warm and simply guides back to the question.
-REASK_PREFIX: dict[str, dict[str, str]] = {
+# Static fallback prefixes — used only when the LLM call fails.
+_FALLBACK_PREFIX: dict[str, dict[str, str]] = {
     "hostile": {
         "en": "I hear you, and I'm here to help — no pressure at all. ",
         "ar": "أتفهم شعورك، وأنا هنا لمساعدتك دون أي ضغط. ",
@@ -49,28 +48,56 @@ REASK_PREFIX: dict[str, dict[str, str]] = {
     },
 }
 
+_DYNAMIC_REASK_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            """You are a warm, professional real-estate assistant. The buyer's last message
+did not answer the question you asked. Write a SHORT response (1-2 sentences max) that:
+1. Briefly and naturally acknowledges or reacts to what they said
+2. Then smoothly asks the question again
 
-def ask_slot(state: RealEstateState, slot: str) -> Command:
-    """Ask the localized question for `slot`, gently, and end the turn.
+Category guidance:
+- hostile: buyer was angry or rude → stay calm, empathetic, de-escalating
+- off_topic: buyer went off-topic → friendly, light, redirect naturally
+- unclear: buyer's message was unclear → kind and patient
 
-    If the previous reply didn't answer the question, `reask_reason` carries the
-    guardrail category and we prepend a warm, de-escalating line before re-asking.
-    Records `last_asked_slot` so the qualifier can detect a non-answer next turn,
-    and clears `reask_reason` now that it's been used.
-    """
+Respond ONLY in {language}. Sound human and conversational, not robotic.""",
+        ),
+        (
+            "human",
+            'Buyer said: "{message}"\nCategory: {category}\nQuestion to re-ask: {question}',
+        ),
+    ]
+)
+
+_DYNAMIC_REASK = _DYNAMIC_REASK_PROMPT | ChatOpenAI(model="gpt-4o-mini", temperature=0.4)
+
+
+async def ask_slot(state: RealEstateState, slot: str) -> Command:
     language = state.get("language", "en")
     question = SLOT_QUESTIONS[slot].get(language, SLOT_QUESTIONS[slot]["en"])
-
     reason = state.get("reask_reason")
-    prefix = ""
-    if reason and reason in REASK_PREFIX:
-        prefix = REASK_PREFIX[reason].get(language, REASK_PREFIX[reason]["en"])
+
+    if reason:
+        try:
+            result = await _DYNAMIC_REASK.ainvoke(
+                {
+                    "message": state.get("message", ""),
+                    "category": reason,
+                    "question": question,
+                    "language": "Arabic" if language == "ar" else "English",
+                }
+            )
+            response = result.content.strip()
+        except Exception as exc:
+            print(f"[ask_slot] dynamic reask failed, using fallback: {exc}")
+            prefix = _FALLBACK_PREFIX.get(reason, {}).get(language, "")
+            response = f"{prefix}{question}"
+    else:
+        response = question
 
     return Command(
-        update={
-            "response": f"{prefix}{question}",
-            "last_asked_slot": slot,
-            "reask_reason": None,
-        },
+        update={"response": response, "last_asked_slot": slot, "reask_reason": None},
         goto=END,
     )

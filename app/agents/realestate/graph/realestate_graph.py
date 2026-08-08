@@ -19,6 +19,7 @@ from app.agents.realestate.state.agentstate import RealEstateState
 
 from app.agents.realestate.Nodes.languagedetector import LanguageDetectorNode
 from app.agents.realestate.Nodes.leadQualifier import LeadQualifierNode
+from app.agents.realestate.Nodes.greet_user import GreetUserNode
 from app.agents.realestate.Nodes.Budget_node import AskBudgetNode
 from app.agents.realestate.Nodes.Investor_enduser_Node import AskInvestorTypeNode
 from app.agents.realestate.Nodes.Bedrooms_Node import AskBedroomsNode
@@ -37,6 +38,7 @@ graph = StateGraph(RealEstateState)
 # Conversational core
 graph.add_node("language_detector", LanguageDetectorNode)
 graph.add_node("lead_qualifier", LeadQualifierNode)
+graph.add_node("greet_user", GreetUserNode)
 
 # Slot question nodes
 graph.add_node("ask_budget", AskBudgetNode)

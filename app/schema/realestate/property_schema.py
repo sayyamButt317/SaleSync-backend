@@ -1,8 +1,10 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 
 
 class PropertyCreate(BaseModel):
-    company_name: str = Field(..., description="Business this property belongs to. Must match the company_name used when chatting.")
+    company_id: UUID = Field(..., description="UUID of the business this property belongs to (from businessDetails.id).")
     property_type: str = Field(..., description="e.g. Apartment, Villa, Studio")
     bedrooms: str = Field(..., description="Plain number: '1', '2', '3', 'studio'")
     area: str = Field(..., description="Community / neighbourhood, e.g. Dubai Marina")
@@ -15,7 +17,7 @@ class PropertyCreate(BaseModel):
     model_config = {
         "json_schema_extra": {
             "example": {
-                "company_name": "DemoRealty",
+                "company_id": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
                 "property_type": "Apartment",
                 "bedrooms": "2",
                 "area": "Dubai Marina",

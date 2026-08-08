@@ -10,9 +10,9 @@ async def BookViewingNode(state: RealEstateState) -> Command:
     top = matches[0] if matches else {}
 
     appointment = {
-        "companyname": state.get("company_name"),
+        "company_id": state.get("company_id"),
         "customer_name": state.get("customer_name"),
-        "customer_phone": state.get("phone_number") or state.get("thread_id"),
+        "customer_phone": state.get("phone_number") or state.get("session_id"),
         "property_id": top.get("property_id"),
         "service": "property_viewing",
         "status": "requested",
