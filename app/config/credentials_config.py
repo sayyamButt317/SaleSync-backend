@@ -46,6 +46,10 @@ class Config(BaseModel):
     )
     SUPABASE_TABLE_LEADS: str = Field(default=env("SUPABASE_TABLE_LEADS", "leads"))
     SUPABASE_TABLE_APPOINTMENT: str = Field(default=env("SUPABASE_TABLE_APPOINTMENT", "appointment"))
+    SUPABASE_TABLE_PROPERTIES: str = Field(default=env("SUPABASE_TABLE_PROPERTIES", "properties"))
+    SUPABASE_TABLE_QUALIFIED_LEADS: str = Field(
+        default=env("SUPABASE_TABLE_QUALIFIED_LEADS", "qualified_leads")
+    )
     SUPABASE_TABLE_AESTHETIC_MESSAGES: str = Field(default=env("SUPABASE_TABLE_AESTHETIC_MESSAGES", "messages"))
 
     REDIS_PORT: int = Field(default=int(env("REDIS_PORT", "6379")))

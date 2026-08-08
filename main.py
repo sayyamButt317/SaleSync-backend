@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -6,6 +7,12 @@ import uvicorn
 from app.api.api import api_router
 from app.core.redis import close_redis, initialize_redis
 from app.db.connection import close, connect
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(name)s | %(levelname)s | %(message)s",
+    datefmt="%H:%M:%S",
+)
 
 
 @asynccontextmanager
