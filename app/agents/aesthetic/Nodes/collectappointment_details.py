@@ -1,7 +1,5 @@
 from typing_extensions import Final, Literal
-
 from langgraph.types import Command
-
 from app.agents.aesthetic.state.aesthic_state import (
     AestheticState,
     Intent,
@@ -18,8 +16,8 @@ NextNode = Literal[
 ]
 
 ROUTES: Final[dict[Intent, NextNode]] = {
-    Intent.BOOKING: "schedule_appointment",
-    Intent.CONSULTATION: "schedule_appointment",
+    Intent.BOOKING: "check_appointment",
+    Intent.CONSULTATION: "check_appointment",
     Intent.APPOINTMENT: "check_appointment",
     Intent.RESCHEDULE: "reschedule_appointment",
     Intent.CANCELLATION: "cancel_appointment",
@@ -34,11 +32,24 @@ ROUTES: Final[dict[Intent, NextNode]] = {
 }
 
 
+def _resolve_intent(state: AestheticState) -> Intent:
+    classification = state.get("classification")
+    if classification is None:
+        return Intent.OTHER
+
+    intent = classification.intent
+    if intent == Intent.TREATMENT and (
+        state.get("new_appointment_date") or state.get("new_appointment_time")
+    ):
+        return Intent.BOOKING
+    return intent
+
+
 async def CollectAppointmentDetails(
     state: AestheticState,
 ) -> Command:
     print("Entering into Collecting appointment details...")
-    intent = state["classification"].intent
+    intent = _resolve_intent(state)
     missing_fields: list[str] = []
 
     if intent in (Intent.BOOKING, Intent.CONSULTATION):

@@ -1,15 +1,24 @@
 from enum import Enum
-from typing import TypedDict
-
+from typing import Required, TypedDict
 from pydantic import BaseModel, Field
 
-from pydantic import BaseModel
+class SenderType(str, Enum):
+    USER = "USER"
+    AI = "AI"
+    HUMAN = "HUMAN"
+    SYSTEM = "SYSTEM"
+
+
+class AccountType(str, Enum):
+    USER = "user"
+    BUSINESS = "business"
 
 
 class AestheticRequest(BaseModel):
     message: str
     company_name: str | None = None
     phone_number: str | None = None
+    thread_id: str | None = None
     
 class AppointmentDetails(BaseModel):
     patient_name: str | None = Field(
@@ -97,9 +106,15 @@ class AppointmentState(TypedDict):
     appointment_time: str
     appointment_status: str
 
+class TakeoverState(TypedDict):
+    admin_takeover: bool
+    human_takeover: bool
+    agent_paused: bool
+    conversation_mode: str
 
-class AestheticState(TypedDict):
-    message: str
+
+class AestheticState(TypedDict, total=False):
+    message: Required[str]
     classification: IntentClassification
     patient_name: str | None
     phone_number: str | None
@@ -111,10 +126,9 @@ class AestheticState(TypedDict):
     new_appointment_time: str | None
     appointment: dict | None
     appointment_status: str | None
-
-    # Knowledge Base
     retrieved_documents: list
-
-    # Final response
     response: str
+    final_reply: str | None
+    thread_id: str | None
     error: str | None
+    takeover_state: TakeoverState

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import time
 from typing import Any
 
-from app.agents.aesthetic.graph.aesthetic_graph import aesthetic_graph_app
+from app.agents.aesthetic.graph.aesthetic_graph import WhatsappAestheticGraph_app
 from app.agents.aesthetic.state.aesthic_state import AestheticState
 
 
@@ -15,7 +15,7 @@ async def AestheticInvoke(
     start_time = time.time()
 
     try:
-        final_state = await aesthetic_graph_app.ainvoke(payload)
+        final_state = await WhatsappAestheticGraph_app.ainvoke(payload)
 
         return {
             "data": final_state,

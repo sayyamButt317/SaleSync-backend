@@ -1,21 +1,28 @@
 from langchain_openai import ChatOpenAI
 from langgraph.types import Command
-
 from app.agents.aesthetic.state.aesthic_state import AestheticState
 
 
 async def GenerateResponse(state: AestheticState):
-    print("Entering into Generating response...")
+    preset_response = state.get("response")
+    print("Entering into Generating response...: ", preset_response)
+
+    if preset_response:
+        return Command(
+            update={"response": preset_response, "final_reply": preset_response},
+            goto="send_whatsapp_reply",
+        )
+
     llm = ChatOpenAI(
-        model="gpt-4o-mini",
-        temperature=0.3,
+        **{
+            "model": "gpt-4o-mini",
+            "temperature": 0.3,
+        }
     )
 
     system_prompt = """
 You are a professional AI receptionist for an aesthetic clinic.
-
 Your job is to respond naturally on WhatsApp.
-
 Guidelines:
 - Be warm and professional.
 - Keep replies concise.
@@ -27,7 +34,6 @@ Guidelines:
 - If information is unavailable, politely say you don't know and offer to connect the patient with the clinic.
 - Never mention databases, AI, or internal systems.
 """
-
     human_prompt = f"""
 Patient Name:
 {state.get("patient_name")}
@@ -46,17 +52,16 @@ Retrieved Documents:
 
 Generate the final WhatsApp response.
 """
-
     response = await llm.ainvoke(
         [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": human_prompt},
         ]
     )
-
     return Command(
         update={
             "response": response.content,
+            "final_reply": response.content,
         },
-        goto="END",
+        goto="send_whatsapp_reply",
     )

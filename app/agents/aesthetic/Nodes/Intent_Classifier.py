@@ -1,5 +1,4 @@
 from typing import cast
-
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 from langgraph.types import Command
@@ -83,12 +82,13 @@ CONFIDENCE_THRESHOLD = 0.60
 async def IntentClassifier(
     state: AestheticState,
 ) -> Command:
-    print(f"Entering into Intent Classifier: {state['message']}")
+    message = state["message"]
+    print(f"Entering into Intent Classifier: {message}")
     classification = cast(
         IntentClassification,
         await INTENT_CLASSIFIER.ainvoke(
             {
-                "message": state["message"],
+                "message": message,
             }
         ),
     )

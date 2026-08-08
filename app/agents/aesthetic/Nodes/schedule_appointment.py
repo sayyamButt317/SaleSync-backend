@@ -1,7 +1,5 @@
 import uuid
-
 from langgraph.types import Command
-
 from app.config.credentials_config import config
 from app.db.connection import get_supabase
 from app.agents.aesthetic.state.aesthic_state import AestheticState
@@ -10,15 +8,21 @@ from app.agents.aesthetic.state.aesthic_state import AestheticState
 async def ScheduleAppointment(state: AestheticState) -> Command:
     try:
         print("Entering into Scheduling appointment...")
-        required_fields = {
-            "company_name": state.get("company_name"),
-            "patient_name": state.get("patient_name"),
-            "phone_number": state.get("phone_number"),
-            "treatment": state.get("treatment"),
-            "new_appointment_date": state.get("new_appointment_date"),
-            "new_appointment_time": state.get("new_appointment_time"),
-        }
+        company_name = state.get("company_name")
+        patient_name = state.get("patient_name")
+        phone_number = state.get("phone_number")
+        treatment = state.get("treatment")
+        appointment_date = state.get("new_appointment_date")
+        appointment_time = state.get("new_appointment_time")
 
+        required_fields = {
+            "company_name": company_name,
+            "patient_name": patient_name,
+            "phone_number": phone_number,
+            "treatment": treatment,
+            "new_appointment_date": appointment_date,
+            "new_appointment_time": appointment_time,
+        }
         missing = [k for k, v in required_fields.items() if not v]
 
         if missing:
@@ -32,16 +36,20 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
                 goto="generate_response",
             )
 
+        # Guaranteed present after the missing-fields check above.
+        assert company_name and patient_name and phone_number
+        assert treatment and appointment_date and appointment_time
+
         supabase = get_supabase()
 
         appointment = {
             "appointment_id": str(uuid.uuid4()),
-            "company_name": state["company_name"],
-            "patient_name": state["patient_name"],
-            "phone_number": state["phone_number"],
-            "treatment": state["treatment"],
-            "appointment_date": state["new_appointment_date"],
-            "appointment_time": state["new_appointment_time"],
+            "company_name": company_name,
+            "patient_name": patient_name,
+            "phone_number": phone_number,
+            "treatment": treatment,
+            "appointment_date": appointment_date,
+            "appointment_time": appointment_time,
             "appointment_status": "scheduled",
         }
 

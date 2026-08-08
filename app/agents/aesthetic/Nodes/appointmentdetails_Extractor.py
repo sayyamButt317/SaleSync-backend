@@ -74,13 +74,26 @@ extractor = (
 async def AppointmentDetailsExtractor(
     state: AestheticState,
 ) -> Command:
+    message = state["message"]
+    classification = state.get("classification")
+    if classification is None:
+        return Command(
+            update={
+                "response": (
+                    "I couldn't determine your request yet. "
+                    "Please try again."
+                ),
+            },
+            goto="generate_response",
+        )
 
+    print("Entering into Appointment Details Extractor...: ", message)
     details = cast(
         AppointmentDetails,
         await extractor.ainvoke(
             {
-                "message": state["message"],
-                "intent": state["classification"].intent.value,
+                "message": message,
+                "intent": classification.intent.value,
             }
         ),
     )

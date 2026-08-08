@@ -1,7 +1,5 @@
 from typing import cast
-
 from langgraph.types import Command
-
 from app.config.credentials_config import config
 from app.db.connection import get_supabase
 from app.agents.aesthetic.state.aesthic_state import (
@@ -13,12 +11,16 @@ from app.agents.aesthetic.state.aesthic_state import (
 async def CancelAppointment(state: AestheticState) -> Command:
     try:
         print("Entering into Cancelling appointment...")
-        # Validate required fields
+        company_name = state.get("company_name")
+        phone_number = state.get("phone_number")
+        current_appointment_date = state.get("current_appointment_date")
+        current_appointment_time = state.get("current_appointment_time")
+
         required_fields = {
-            "company_name": state.get("company_name"),
-            "phone_number": state.get("phone_number"),
-            "current_appointment_date": state.get("current_appointment_date"),
-            "current_appointment_time": state.get("current_appointment_time"),
+            "company_name": company_name,
+            "phone_number": phone_number,
+            "current_appointment_date": current_appointment_date,
+            "current_appointment_time": current_appointment_time,
         }
 
         missing = [
@@ -36,8 +38,9 @@ async def CancelAppointment(state: AestheticState) -> Command:
                 goto="generate_response",
             )
 
+        assert company_name and phone_number
+        assert current_appointment_date and current_appointment_time
         supabase = get_supabase()
-
         result = (
             supabase.table(config.SUPABASE_TABLE_APPOINTMENT)
             .update(
@@ -45,16 +48,10 @@ async def CancelAppointment(state: AestheticState) -> Command:
                     "appointment_status": "cancelled",
                 }
             )
-            .eq("company_name", state["company_name"])
-            .eq("phone_number", state["phone_number"])
-            .eq(
-                "appointment_date",
-                state["current_appointment_date"],
-            )
-            .eq(
-                "appointment_time",
-                state["current_appointment_time"],
-            )
+            .eq("company_name", company_name)
+            .eq("phone_number", phone_number)
+            .eq("appointment_date", current_appointment_date)
+            .eq("appointment_time", current_appointment_time)
             .neq("appointment_status", "cancelled")
             .execute()
         )
@@ -75,12 +72,9 @@ async def CancelAppointment(state: AestheticState) -> Command:
                 },
                 goto="generate_response",
             )
-
         cancelled_appointment = appointments[0]
-
         appointment_date = cancelled_appointment["appointment_date"]
         appointment_time = cancelled_appointment["appointment_time"]
-
         return Command(
             update={
                 "appointment": cancelled_appointment,
@@ -93,10 +87,8 @@ async def CancelAppointment(state: AestheticState) -> Command:
             },
             goto="generate_response",
         )
-
     except Exception as e:
         print(f"Cancel appointment error: {e}")
-
         return Command(
             update={
                 "appointment": None,
