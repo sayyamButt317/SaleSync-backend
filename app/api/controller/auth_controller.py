@@ -1,9 +1,7 @@
 from typing import Any, cast
 import re
-
 from fastapi import HTTPException, status
 from postgrest.exceptions import APIError
-
 from app.Model.auth_model import (
     AdminLoginRequest,
     AuthUser,
@@ -62,7 +60,7 @@ async def GetTenantBySlug(slug: str) -> Tenant:
     supabase = get_supabase()
     result = (
         supabase.table(config.SUPABASE_TABLE_TENANTS)
-        .select("id, name, slug, is_active")
+        .select("id, name, slug, status")
         .eq("slug", slug)
         .limit(1)
         .execute()
@@ -73,7 +71,8 @@ async def GetTenantBySlug(slug: str) -> Tenant:
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Tenant '{slug}' not found",
         )
-    if not row.get("is_active", True):
+    is_active = str(row.get("status", "active")).lower() == "active"
+    if not is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tenant is inactive",
@@ -82,7 +81,7 @@ async def GetTenantBySlug(slug: str) -> Tenant:
         id=str(row["id"]),
         name=str(row["name"]),
         slug=str(row["slug"]),
-        is_active=bool(row.get("is_active", True)),
+        is_active=is_active,
     )
 
 
@@ -150,7 +149,7 @@ async def GetTenantById(tenant_id: str) -> Tenant:
     supabase = get_supabase()
     result = (
         supabase.table(config.SUPABASE_TABLE_TENANTS)
-        .select("id, name, slug, is_active")
+        .select("id, name, slug, status")
         .eq("id", tenant_id)
         .limit(1)
         .execute()
@@ -161,7 +160,8 @@ async def GetTenantById(tenant_id: str) -> Tenant:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Tenant not found",
         )
-    if not row.get("is_active", True):
+    is_active = str(row.get("status", "active")).lower() == "active"
+    if not is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tenant is inactive",
@@ -170,7 +170,7 @@ async def GetTenantById(tenant_id: str) -> Tenant:
         id=str(row["id"]),
         name=str(row["name"]),
         slug=str(row["slug"]),
-        is_active=bool(row.get("is_active", True)),
+        is_active=is_active,
     )
 
 
