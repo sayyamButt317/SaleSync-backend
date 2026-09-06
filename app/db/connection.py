@@ -1,35 +1,28 @@
-import re
 from functools import lru_cache
-
 from fastapi import Depends
-from supabase import Client, create_client
-
 from app.config import config
+from app.db.postgres_client import PostgresClient, get_postgres_client
 
 
 @lru_cache
-def get_supabase() -> Client:
-    if not config.SUPABASE_URL or not config.SUPABASE_KEY:
-        raise RuntimeError("SUPABASE_URL and SUPABASE_KEY must be set in the environment")
-    if not re.match(r"^https?://", config.SUPABASE_URL):
+def get_db() -> PostgresClient:
+    if not config.DATABASE_URL:
         raise RuntimeError(
-            "SUPABASE_URL must be the Supabase API URL "
-            "(https://<project-ref>.supabase.co), not a PostgreSQL connection string. "
-            "Use DATABASE_URL for the postgres:// connection string."
+            "DATABASE_URL is not set. Example: "
+            "postgresql://postgres:123@localhost:5432/SaleSync"
         )
-    return create_client(config.SUPABASE_URL, config.SUPABASE_KEY)
+    return get_postgres_client(config.DATABASE_URL)
 
 
-def connect() -> None:
-    get_supabase()
+def connect() -> PostgresClient:
+    return get_db()
 
 
 def close() -> None:
-    get_supabase.cache_clear()
+    get_db.cache_clear()
 
 
-def get_supabase_client() -> Client:
-    return get_supabase()
-
-
-SupabaseDep = Depends(get_supabase_client)
+# Backward-compatible alias while the codebase migrates off Supabase naming.
+get_supabase = get_db
+get_supabase_client = get_db
+SupabaseDep = Depends(get_db)

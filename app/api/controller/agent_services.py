@@ -2,9 +2,8 @@ from datetime import datetime, timezone
 from fastapi import Request
 from fastapi import HTTPException
 from app.core.ws_manager import ws_manager
-from app.service.save_message import save_conversation_message
+from app.service.whatsapp.SaveMessages import SaveConversationMessage
 from app.utils.enums import SenderType
-from app.utils.message_context import get_history_list
 from app.utils.openai_client import Whatsapp_Message_Generator
 
 
@@ -43,14 +42,14 @@ def extract_whatsapp_message(event: dict):
 
 
 async def process_incoming_message(thread_id, profile_name, msg_text):
-    await save_conversation_message(
+    await SaveConversationMessage(
         thread_id=thread_id,
         username=profile_name,
         sender=SenderType.USER.value,
         message=msg_text,
     )
 
-    await ws_manager.broadcast_event(
+    await ws_manager.BroadcastEvent(
         "whatsapp.message",
         {
             "thread_id": thread_id,

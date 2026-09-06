@@ -4,7 +4,7 @@ py -m venv .venv
 # Activate it
 .\.venv\Scripts\Activate.ps1
 
-pip --version
-pip install -r requirements.txt
+# Prefer python -m pip (avoids broken pip launchers if venv was copied/moved)
+python -m pip install -r requirements.txt
 
 python -m uvicorn main:app --reload

@@ -1,5 +1,6 @@
 import logging
 import re
+from typing import Any
 
 from langgraph.types import Command
 
@@ -7,77 +8,279 @@ from app.agents.realestate.state.agentstate import RealEstateState
 from app.db.connection import get_supabase
 from app.utils.embeddings import embed_text, buyer_to_text
 
+
 log = logging.getLogger("realestate.matcher")
 
 
-def _parse_budget_ceiling(budget: str | None) -> float | None:
+def _parse_budget_ceiling(
+    budget: str | None,
+) -> float | None:
+
     if not budget:
         return None
-    text = budget.lower().replace(",", "")
-    match = re.search(r"(\d+(?:\.\d+)?)\s*([mk])?", text)
-    if not match:
-        return None
-    value = float(match.group(1))
-    unit = match.group(2)
-    if unit == "m":
-        value *= 1_000_000
-    elif unit == "k":
-        value *= 1_000
-    return value
-
-
-def _call_rpc(supabase, embedding, company_id, ceiling, threshold):
-    log.debug(
-        "RPC match_properties | company_id=%s | price_ceiling=%s | threshold=%.2f",
-        company_id, ceiling, threshold,
+    text = str(budget).lower().strip()
+    # Remove commas
+    text = text.replace(",", "")
+    # Normalize common currency words
+    text = text.replace("aed", "")
+    text = text.replace("dirhams", "")
+    text = text.replace("dirham", "")
+    # --------------------------------------------------------
+    # Million
+    # --------------------------------------------------------
+    million_match = re.search(
+        r"(\d+(?:\.\d+)?)\s*(?:m|million)",
+        text,
     )
-    return supabase.rpc(
+    if million_match:
+        value = float(million_match.group(1))
+        return value * 1_000_000
+
+    # --------------------------------------------------------
+    # Thousand
+    # --------------------------------------------------------
+    thousand_match = re.search(
+        r"(\d+(?:\.\d+)?)\s*(?:k|thousand)",
+        text,
+    )
+    if thousand_match:
+        value = float(thousand_match.group(1))
+        return value * 1_000
+    # --------------------------------------------------------
+    # Plain number
+    # --------------------------------------------------------
+    number_match = re.search(
+        r"\d+(?:\.\d+)?",
+        text,
+    )
+    if number_match:
+        return float(number_match.group(0))
+    return None
+
+
+# ============================================================
+# Supabase RPC
+# ============================================================
+
+def _call_rpc(
+    supabase: Any,
+    embedding: list[float],
+    company_id: str,
+    ceiling: float | None,
+    threshold: float,
+) -> list[dict]:
+
+    log.debug(
+        (
+            "RPC match_properties | "
+            "company_id=%s | "
+            "price_ceiling=%s | "
+            "threshold=%.2f"
+        ),
+        company_id,
+        ceiling,
+        threshold,
+    )
+
+    params = {
+        "query_embedding": embedding,
+        "company_id_filter": company_id,
+        "match_count": 5,
+        "price_ceiling": ceiling,
+        "similarity_threshold": threshold,
+    }
+
+    result = supabase.rpc(
         "match_properties",
-        {
-            "query_embedding": embedding,
-            "company_id_filter": company_id,
-            "match_count": 5,
-            "price_ceiling": ceiling,
-            "similarity_threshold": threshold,
-        },
-    ).execute().data or []
+        params,
+    ).execute()
+
+    return result.data or []
 
 
-async def PropertyMatcherNode(state: RealEstateState) -> Command:
+# ============================================================
+# Property Matcher
+# ============================================================
+
+async def PropertyMatcherNode(
+    state: RealEstateState,
+) -> Command:
+
+    log.info(
+        "── PropertyMatcherNode"
+    )
+
     try:
-        company_id = state.get("company_id")
+
+        # ----------------------------------------------------
+        # Company / Tenant Validation
+        # ----------------------------------------------------
+
+        company_id = state.get(
+            "company_id"
+        )
+
         if not company_id:
-            log.warning("company_id missing — skipping property match")
-            return Command(update={"matched_properties": [], "error": "company_id missing"}, goto="lead_scorer")
+
+            log.warning(
+                "company_id missing — skipping property match"
+            )
+
+            return Command(
+                update={
+                    "matched_properties": [],
+                    "error": "company_id missing",
+                },
+                goto="lead_scorer",
+            )
+
+        # ----------------------------------------------------
+        # Build semantic buyer query
+        # ----------------------------------------------------
 
         query_text = buyer_to_text(state)
-        log.info("Buyer query: %s", query_text)
 
-        query_embedding = await embed_text(query_text)
+        log.info(
+            "Buyer semantic query: %s",
+            query_text,
+        )
 
-        ceiling = _parse_budget_ceiling(state.get("budget"))
-        log.info("Budget ceiling parsed: %s → %s", state.get("budget"), ceiling)
+        # ----------------------------------------------------
+        # Generate embedding
+        # ----------------------------------------------------
+
+        query_embedding = await embed_text(
+            query_text
+        )
+
+        if not query_embedding:
+
+            log.warning(
+                "Embedding generation returned empty result"
+            )
+
+            return Command(
+                update={
+                    "matched_properties": [],
+                    "error": "Failed to generate property search embedding",
+                },
+                goto="lead_scorer",
+            )
+
+        # ----------------------------------------------------
+        # Parse budget
+        # ----------------------------------------------------
+
+        raw_budget = state.get(
+            "budget"
+        )
+
+        ceiling = _parse_budget_ceiling(
+            raw_budget
+        )
+
+        log.info(
+            "Budget parsed | raw=%s | ceiling=%s",
+            raw_budget,
+            ceiling,
+        )
+
+        # ----------------------------------------------------
+        # Supabase
+        # ----------------------------------------------------
 
         supabase = get_supabase()
 
-        matches = _call_rpc(supabase, query_embedding, company_id, ceiling, 0.60)
-        log.info("Results at threshold 0.60: %d", len(matches))
+        # ----------------------------------------------------
+        # Semantic search
+        # ----------------------------------------------------
+
+        threshold = 0.60
+
+        matches = _call_rpc(
+            supabase=supabase,
+            embedding=query_embedding,
+            company_id=company_id,
+            ceiling=ceiling,
+            threshold=threshold,
+        )
+
+        log.info(
+            "Results at threshold %.2f: %d",
+            threshold,
+            len(matches),
+        )
+
+        # ----------------------------------------------------
+        # Fallback search
+        # ----------------------------------------------------
 
         if not matches:
-            log.info("No results above 0.60 — retrying with threshold 0.0")
-            matches = _call_rpc(supabase, query_embedding, company_id, ceiling, 0.0)
-            log.info("Results at threshold 0.0: %d", len(matches))
 
-        for m in matches:
             log.info(
-                "  Match: %s | %s BR | %s | %s | similarity=%.4f",
-                m.get("property_type"), m.get("bedrooms"),
-                m.get("area"), m.get("location"),
-                m.get("similarity", 0),
+                "No results above %.2f — retrying with threshold 0.0",
+                threshold,
             )
 
-        return Command(update={"matched_properties": matches}, goto="lead_scorer")
+            matches = _call_rpc(
+                supabase=supabase,
+                embedding=query_embedding,
+                company_id=company_id,
+                ceiling=ceiling,
+                threshold=0.0,
+            )
+
+            log.info(
+                "Results at threshold 0.0: %d",
+                len(matches),
+            )
+
+        # ----------------------------------------------------
+        # Log matches
+        # ----------------------------------------------------
+
+        for match in matches:
+
+            log.info(
+                (
+                    "Match: %s | "
+                    "%s BR | "
+                    "%s | "
+                    "%s | "
+                    "price=%s | "
+                    "similarity=%.4f"
+                ),
+                match.get("property_type"),
+                match.get("bedrooms"),
+                match.get("area"),
+                match.get("location"),
+                match.get("price"),
+                match.get("similarity", 0),
+            )
+
+        # ----------------------------------------------------
+        # Return
+        # ----------------------------------------------------
+
+        return Command(
+            update={
+                "matched_properties": matches,
+                "error": None,
+            },
+            goto="lead_scorer",
+        )
 
     except Exception as exc:
-        log.exception("PropertyMatcherNode failed: %s", exc)
-        return Command(update={"matched_properties": [], "error": str(exc)}, goto="lead_scorer")
+
+        log.exception(
+            "PropertyMatcherNode failed: %s",
+            exc,
+        )
+
+        return Command(
+            update={
+                "matched_properties": [],
+                "error": str(exc),
+            },
+            goto="lead_scorer",
+        )

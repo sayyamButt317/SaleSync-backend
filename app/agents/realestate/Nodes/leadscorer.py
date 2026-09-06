@@ -1,17 +1,4 @@
-"""Lead-scoring node — assigns HOT / WARM / COLD using BANT-style rules.
-
-Tiering (from real-estate qualification best practice):
-  HOT  = budget + location fit (we found matching inventory) AND near-term
-         timeline (0-3 months).
-  WARM = fits but timeline is uncertain / further out, or financing unclear.
-  COLD = weak fit (no matches) or long / vague timeline (6+ months).
-
-Timeline urgency is classified by a small structured LLM call so it works on
-free-text answers in both English and Arabic.
-"""
-
 import logging
-
 from pydantic import BaseModel, Field
 from typing_extensions import Literal
 from langchain_core.prompts import ChatPromptTemplate

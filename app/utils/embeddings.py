@@ -1,7 +1,4 @@
-"""Embedding helpers shared across the real-estate agent."""
-
 import logging
-
 from openai import AsyncOpenAI
 
 log = logging.getLogger("realestate.embeddings")

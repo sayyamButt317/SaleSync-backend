@@ -29,7 +29,7 @@ aesthetic_graph.add_node("feedback", Feedback)
 aesthetic_graph.add_node("generate_response", GenerateResponse)
 aesthetic_graph.add_node("send_whatsapp_reply", SendWhatsappReply)
 
-# Linear prefix; Command.goto handles all branching from collect onward.
+# Command.goto handles all branching from collect onward.
 aesthetic_graph.add_edge(START, "intent_classifier")
 aesthetic_graph.add_edge("intent_classifier", "appointment_details_extractor")
 aesthetic_graph.add_edge("appointment_details_extractor", "collect_appointment_details")

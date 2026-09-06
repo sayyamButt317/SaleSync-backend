@@ -1,11 +1,20 @@
 from fastapi import APIRouter
-from app.meta.privacy_policy import get_privacy_policy, get_terms_of_service
-from app.meta.whatsapp_webhook import verify_webhook, verify_whatsapp_webhook
-
+from app.api.controller.agent_services import handle_whatsapp_events
+from app.meta.privacy_policy import (
+    get_privacy_policy,
+    get_terms_of_service,
+)
+from app.meta.whatsapp_webhook import (
+    verify_webhook,
+    verify_whatsapp_webhook,
+)
 
 router = APIRouter()
 
 
+# ============================================================
+# WhatsApp Webhook Verification
+# ============================================================
 router.add_api_route(
     path="/whatsapp-webhook",
     endpoint=verify_whatsapp_webhook,
@@ -13,38 +22,47 @@ router.add_api_route(
     tags=["Meta"],
     name="verify_whatsapp_webhook",
 )
+
+
+# ============================================================
+# WhatsApp Webhook Events
+# ============================================================
 router.add_api_route(
-    path="/privacy-policy",
-    endpoint=get_privacy_policy,
-    methods=["GET"],
+    path="/whatsapp-webhook",
+    endpoint=handle_whatsapp_events,
+    methods=["POST"],
     tags=["Meta"],
+    name="handle_whatsapp_events",
 )
 
-router.add_api_route(
-    path="/terms-of-service",
-    endpoint=get_terms_of_service,
-    methods=["GET"],
-    tags=["Meta"],
-)
+# ============================================================
+# Meta Verification / Callback
+# ============================================================
 router.add_api_route(
     path="/meta",
     endpoint=verify_webhook,
     methods=["GET"],
     tags=["Meta"],
+    name="verify_meta",
 )
+# ============================================================
+# Privacy Policy
+# ============================================================
 
 router.add_api_route(
-    path="/whatsapp-webhook",
-    endpoint=verify_whatsapp_webhook,
+    path="/privacy-policy",
+    endpoint=get_privacy_policy,
     methods=["GET"],
     tags=["Meta"],
-    name="verify_whatsapp_webhook",
+    name="privacy_policy",
 )
-
-# router.add_api_route(
-#     path="/whatsapp-webhook",
-#     endpoint=handle_whatsapp_events,
-#     methods=["POST"],
-#     tags=["Meta"],
-#     name="handle_whatsapp_events",
-# )
+# ============================================================
+# Terms of Service
+# ============================================================
+router.add_api_route(
+    path="/terms-of-service",
+    endpoint=get_terms_of_service,
+    methods=["GET"],
+    tags=["Meta"],
+    name="terms_of_service",
+)

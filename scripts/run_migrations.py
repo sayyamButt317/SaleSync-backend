@@ -1,15 +1,14 @@
-"""Minimal SQL migration runner for the shared Supabase Postgres DB.
+"""Minimal SQL migration runner for PostgreSQL.
 
 Applies every *.sql file in scripts/migrations/ in filename order, exactly once,
-tracking what has run in a `schema_migrations` table. Safe for multiple devs on
-one shared database: already-applied files are skipped.
+tracking what has run in a `schema_migrations` table.
 
 Usage (from repo root, with DATABASE_URL in .env):
     python scripts/run_migrations.py            # apply pending migrations
     python scripts/run_migrations.py --status   # just show what's applied/pending
 
-DATABASE_URL must be the Postgres connection string, e.g.
-    postgresql://postgres:<pwd>@db.<ref>.supabase.co:5432/postgres
+DATABASE_URL example (local):
+    postgresql://postgres:123@localhost:5432/SaleSync
 """
 
 import argparse
@@ -33,11 +32,11 @@ MIGRATIONS_DIR = os.path.join(os.path.dirname(__file__), "migrations")
 
 
 def _connect():
-    dsn = config.DATABASE_URL
-    if not dsn:
-        sys.exit("DATABASE_URL is not set in the environment/.env")
-    # Supabase requires SSL.
-    return psycopg2.connect(dsn, sslmode="require")
+        dsn = config.DATABASE_URL
+        if not dsn:
+            sys.exit("DATABASE_URL is not set in the environment/.env")
+        sslmode = "disable" if "localhost" in dsn or "127.0.0.1" in dsn else "require"
+        return psycopg2.connect(dsn, sslmode=sslmode)
 
 
 def _ensure_tracking(cur):

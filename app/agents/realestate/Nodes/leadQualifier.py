@@ -1,35 +1,35 @@
-"""Lead-qualifier orchestrator: extract slots from the latest message, then route.
-
-This is the hub of the slot-filling loop. On every turn it:
-  1. Extracts any slots the user mentioned in their latest message (a single
-     LLM call that can fill zero or more slots at once).
-  2. Merges the newly-found slots into state.
-  3. Routes to the question node for the first still-missing slot, or to
-     property matching once every required slot is filled.
-
-Cross-turn memory is provided by the graph's Redis checkpointer (keyed by
-thread_id), so slots collected on previous turns persist automatically.
-"""
-
 import logging
-
-from pydantic import BaseModel, Field
-from typing_extensions import Literal
+from typing import Literal
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 from langgraph.types import Command
-
+from pydantic import BaseModel, Field
 from app.agents.realestate.state.agentstate import (
     RealEstateState,
     SlotExtraction,
+    InvestorType,
+    Financing,
     REQUIRED_SLOTS,
     missing_slots,
 )
 
-# Maps a slot name to the node that asks for it.
 log = logging.getLogger("realestate.qualifier")
 
-SLOT_TO_NODE: dict[str, str] = {
+
+NextNode = Literal[
+    "greet_user",
+    "ask_budget",
+    "ask_investor_type",
+    "ask_bedrooms",
+    "ask_area",
+    "ask_move_timeline",
+    "ask_financing",
+    "property_matcher",
+    "book_viewing",
+]
+
+
+SLOT_TO_NODE: dict[str, NextNode] = {
     "budget": "ask_budget",
     "investor_type": "ask_investor_type",
     "bedrooms": "ask_bedrooms",
@@ -38,36 +38,88 @@ SLOT_TO_NODE: dict[str, str] = {
     "financing": "ask_financing",
 }
 
+
 EXTRACT_PROMPT = ChatPromptTemplate.from_messages(
     [
         (
             "system",
             """
-You extract real-estate buyer preferences from a single WhatsApp message.
-Fill only the fields the user actually stated or clearly implied in THIS message.
-Leave every other field null. Do not guess.
+You are a real-estate lead qualification assistant for a Dubai
+real-estate company.
 
-Slots:
-- budget: any stated price/budget (keep the user's own wording).
-- investor_type: 'investor' if buying to invest/rent out, 'end_user' if to live in.
-- bedrooms: number of bedrooms or 'studio'.
-- area: preferred location / community / neighbourhood.
-- move_timeline: when they want to buy/move.
-- financing: 'cash' or 'mortgage'.
+Extract ONLY information explicitly provided by the customer
+in the CURRENT message.
+
+Do NOT use assumptions.
+Do NOT invent missing information.
+Do NOT infer a value unless it is clearly stated.
+
+Available slots:
+
+1. budget
+   Examples:
+   - "2M AED"
+   - "around 2 million"
+   - "up to 800k"
+   - "between 1.5M and 2M"
+
+2. investor_type
+   - investor = buying for investment, rental income, ROI, resale
+   - end_user = buying to live in personally
+
+3. bedrooms
+   Examples:
+   - studio
+   - 1 bedroom
+   - 2 bedroom
+   - 3 BR
+   - 4+
+
+4. area
+   Preferred city, community, neighbourhood or location.
+   Examples:
+   - Dubai Hills
+   - Downtown Dubai
+   - Palm Jumeirah
+   - Marina
+
+5. move_timeline
+   Examples:
+   - ASAP
+   - immediately
+   - 3 months
+   - next year
+   - this year
+
+6. financing
+   - cash
+   - mortgage
+
+The customer may write in English, Arabic, or a mixture of both.
+
+Return null for anything not explicitly mentioned.
 """,
         ),
         ("human", "{message}"),
     ]
 )
 
-SLOT_EXTRACTOR = EXTRACT_PROMPT | ChatOpenAI(
-    model="gpt-4o-mini", temperature=0
-).with_structured_output(SlotExtraction)
+
+SLOT_EXTRACTOR = (
+    EXTRACT_PROMPT
+    | ChatOpenAI(
+        model="gpt-4o-mini",
+        temperature=0,
+    ).with_structured_output(SlotExtraction)
+)
 
 
 class BookingIntent(BaseModel):
     wants_viewing: bool = Field(
-        description="True if the buyer is agreeing to / asking to book a property viewing."
+        description=(
+            "True if the customer is asking to book, schedule, "
+            "arrange, or confirm a property viewing."
+        )
     )
 
 
@@ -75,25 +127,55 @@ BOOKING_PROMPT = ChatPromptTemplate.from_messages(
     [
         (
             "system",
-            "The buyer has already been shown matching properties. Decide if THIS message "
-            "is them confirming they want to book a viewing (yes/sure/let's do it/book it). "
-            "The message may be English or Arabic.",
+            """
+You are checking whether a real-estate customer wants to book
+a property viewing.
+
+Return true ONLY when the customer's current message clearly
+indicates that they want to arrange or confirm a viewing.
+
+Examples of TRUE:
+
+- yes
+- sure
+- let's do it
+- book it
+- I want to see it
+- schedule a viewing
+- I'd like to visit
+- نعم
+- أجل
+- أريد معاينة
+- احجز لي موعد
+
+Return false when the message is simply asking a question
+or discussing property requirements.
+""",
         ),
         ("human", "{message}"),
     ]
 )
 
-BOOKING_CLASSIFIER = BOOKING_PROMPT | ChatOpenAI(
-    model="gpt-4o-mini", temperature=0
-).with_structured_output(BookingIntent)
+
+BOOKING_CLASSIFIER = (
+    BOOKING_PROMPT
+    | ChatOpenAI(
+        model="gpt-4o-mini",
+        temperature=0,
+    ).with_structured_output(BookingIntent)
+)
 
 
 class MessageAssessment(BaseModel):
-    category: Literal["hostile", "off_topic", "unclear"] = Field(
+    category: Literal[
+        "hostile",
+        "off_topic",
+        "unclear",
+    ] = Field(
         description=(
             "hostile = angry, abusive, hateful, insulting or profane; "
-            "off_topic = unrelated to buying property; "
-            "unclear = gibberish, empty, or too vague to use."
+            "off_topic = unrelated to the real-estate conversation; "
+            "unclear = message does not clearly answer the question."
         )
     )
 
@@ -102,81 +184,138 @@ GUARDRAIL_PROMPT = ChatPromptTemplate.from_messages(
     [
         (
             "system",
-            "A real-estate assistant just asked the buyer a specific question, but the "
-            "buyer's latest message did NOT answer it. Classify that message so we can "
-            "respond gently. The message may be English or Arabic.",
+            """
+You are a guardrail for a Dubai real-estate WhatsApp assistant.
+
+The assistant previously asked the customer for a specific
+piece of information, but the latest message did not clearly
+provide that information.
+
+Classify the customer's latest message:
+
+hostile:
+The customer is angry, abusive, insulting, hateful or profane.
+
+off_topic:
+The customer is talking about something unrelated to buying,
+renting or viewing property.
+
+unclear:
+The message is vague, incomplete, gibberish, or does not
+provide the requested information.
+
+The message may be English, Arabic, or mixed.
+""",
         ),
         ("human", "{message}"),
     ]
 )
 
-GUARDRAIL_CLASSIFIER = GUARDRAIL_PROMPT | ChatOpenAI(
-    model="gpt-4o-mini", temperature=0
-).with_structured_output(MessageAssessment)
+
+GUARDRAIL_CLASSIFIER = (
+    GUARDRAIL_PROMPT
+    | ChatOpenAI(
+        model="gpt-4o-mini",
+        temperature=0,
+    ).with_structured_output(MessageAssessment)
+)
 
 
 async def _assess_reason(message: str) -> str:
-    """Classify why a reply failed to answer (hostile / off_topic / unclear)."""
     try:
-        assessment = await GUARDRAIL_CLASSIFIER.ainvoke({"message": message})
-        return getattr(assessment, "category", "unclear")
-    except Exception as exc:  # pragma: no cover - defensive
-        print(f"[LeadQualifierNode] guardrail assessment failed: {exc}")
+        result = await GUARDRAIL_CLASSIFIER.ainvoke(
+            {"message": message}
+        )
+        return result["category"]
+    except Exception as exc:
+        log.exception("Guardrail assessment failed: %s",exc)
         return "unclear"
 
 
-async def LeadQualifierNode(state: RealEstateState) -> Command:
-    log.info("── LeadQualifier | message: %s", state["message"][:80])
+def _normalize_value(value: object) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, (InvestorType, Financing)):
+        return str(value.value)
+    if hasattr(value, "value"):
+        return str(value.value)
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return None
+        return value
+    return str(value)
+
+
+async def LeadQualifierNode(
+    state: RealEstateState,
+) -> Command[NextNode]:
+    message = state.get("message", "").strip()
+    log.info(
+        "LeadQualifier | message=%s",
+        message[:120],
+    )
+    update: dict[str, object] = {}
     try:
-        extracted = await SLOT_EXTRACTOR.ainvoke({"message": state["message"]})
+        extracted = await SLOT_EXTRACTOR.ainvoke({"message": message})
     except Exception as exc:
-        log.error("Slot extraction failed: %s", exc)
-        extracted = {}
-
-    update: dict = {}
-    for slot in REQUIRED_SLOTS:
-        value = getattr(extracted, slot, None)
-        if value is None:
-            continue
-        value = getattr(value, "value", value)
-        if value and not state.get(slot):
+        log.exception("Slot extraction failed: %s",exc)
+        extracted = None
+    if extracted:
+        for slot in REQUIRED_SLOTS:
+            value = getattr(extracted, slot, None)
+            value = _normalize_value(value)
+            if value is None:
+                continue
             update[slot] = value
+    log.info("LeadQualifier | extracted=%s",update)
+    merged_state: RealEstateState = {**state, **update}
+    remaining = missing_slots(merged_state)
+    log.info("LeadQualifier | remaining=%s",remaining)
 
-    if update:
-        log.info("Slots extracted this turn: %s", update)
-    else:
-        log.debug("No new slots extracted")
-
-    merged = {**state, **update}
-    remaining = missing_slots(merged)
-    log.info("Remaining slots: %s", remaining)
-
-    if remaining:
-        next_slot = remaining[0]
-
-        if not update and not state.get("last_asked_slot"):
-            log.info("First message — routing → greet_user")
-            return Command(update={}, goto="greet_user")
-
-        reason = None
-        if not update and state.get("last_asked_slot") == next_slot:
-            reason = await _assess_reason(state["message"])
-            log.info("Guardrail triggered — reason: %s", reason)
-
-        log.info("Routing → %s", SLOT_TO_NODE[next_slot])
+    if (
+        not update
+        and not state.get("last_asked_slot")
+        and not state.get("budget")
+        and not state.get("investor_type")
+        and not state.get("bedrooms")
+        and not state.get("area")
+        and not state.get("move_timeline")
+        and not state.get("financing")
+    ):
+        log.info("LeadQualifier | first message -> greet_user")
         return Command(
-            update={**update, "reask_reason": reason},
-            goto=SLOT_TO_NODE[next_slot],
-        )
-
+            update={},
+            goto="greet_user")
     if state.get("matched_properties"):
         try:
-            intent = await BOOKING_CLASSIFIER.ainvoke({"message": state["message"]})
-            if getattr(intent, "wants_viewing", False):
-                log.info("Booking intent confirmed → book_viewing")
-                return Command(update=update, goto="book_viewing")
+            booking = await BOOKING_CLASSIFIER.ainvoke({"message": message})
+            if booking["wants_viewing"]:
+                log.info("LeadQualifier | viewing requested -> book_viewing")
+                return Command(
+                    update=update,
+                    goto="book_viewing",
+                )
         except Exception as exc:
-            log.error("Booking intent check failed: %s", exc)
-
-    log.info("All slots filled → property_matcher")
-    return Command(update=update, goto="property_matcher")
+            log.exception(
+                "Booking intent classification failed: %s",exc)
+    if remaining:
+        next_slot = remaining[0]
+        next_node = SLOT_TO_NODE[next_slot]
+        reason: str | None = None
+        if (
+            not update
+            and state.get("last_asked_slot") == next_slot
+        ):
+            reason = await _assess_reason(message)
+            log.info("LeadQualifier | guardrail reason=%s",reason)
+        log.info(
+            "LeadQualifier | next slot=%s -> %s",next_slot,next_node)
+        return Command(
+            update={**update, "reask_reason": reason},
+            goto=next_node)
+    log.info("LeadQualifier | all slots collected -> property_matcher")
+    return Command(
+        update={**update, "reask_reason": None},
+        goto="property_matcher",
+    )

@@ -9,11 +9,21 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default)
 
 class Config(BaseModel):
+    DATABASE_URL: str = Field(
+        default=env(
+            "DATABASE_URL",
+            "postgresql://postgres:123@localhost:5432/SaleSync",
+        )
+    )
+    DB_HOST: str = Field(default=env("DB_HOST", "localhost"))
+    DB_PORT: int = Field(default=int(env("DB_PORT", "5432")))
+    DB_NAME: str = Field(default=env("DB_NAME", "SaleSync"))
+    DB_USER: str = Field(default=env("DB_USER", "postgres"))
+    DB_PASSWORD: str = Field(default=env("DB_PASSWORD", "123"))
+
+    # Legacy Supabase settings (optional, no longer required)
     SUPABASE_URL: str = Field(default=env("SUPABASE_URL"))
     SUPABASE_KEY: str = Field(default=env("SUPABASE_KEY"))
-
-    DATABASE_URL: str = Field(default=env("DATABASE_URL"))
-    DB_NAME: str = Field(default=env("MONGODB_ATLAS_DB_NAME"))
 
     OPENAI_API_KEY: str = Field(default=env("OPENAI_API_KEY"))
     OPENAI_MODEL_NAME: str = Field(default=env("OPENAI_MODEL_NAME"))
@@ -55,6 +65,29 @@ class Config(BaseModel):
     REDIS_PORT: int = Field(default=int(env("REDIS_PORT", "6379")))
     REDIS_USERNAME: str = Field(default=env("REDIS_USERNAME", "default"))
     REDIS_PASSWORD: str = Field(default=env("REDIS_PASSWORD", ""))
+
+    GOOGLE_CLIENT_ID: str = Field(default=env("GOOGLE_CLIENT_ID"))
+    GOOGLE_CLIENT_SECRET: str = Field(default=env("GOOGLE_CLIENT_SECRET"))
+    GOOGLE_REDIRECT_URI: str = Field(
+        default=env("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/google/business/callback")
+    )
+    SECRET_KEY: str = Field(default=env("SECRET_KEY"))
+    ALGORITHM: str = Field(default=env("ALGORITHM", "HS256"))
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=int(env("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
+    )
+    SUPABASE_TABLE_GOOGLE_BUSINESS_CONNECTIONS: str = Field(
+        default=env("SUPABASE_TABLE_GOOGLE_BUSINESS_CONNECTIONS", "google_business_connections")
+    )
+    SUPABASE_TABLE_GOOGLE_REVIEWS: str = Field(
+        default=env("SUPABASE_TABLE_GOOGLE_REVIEWS", "google_reviews")
+    )
+    SUPABASE_TABLE_TENANTS: str = Field(
+        default=env("SUPABASE_TABLE_TENANTS", "tenants")
+    )
+    SUPABASE_TABLE_USERS: str = Field(
+        default=env("SUPABASE_TABLE_USERS", "users")
+    )
 
 
 config = Config()

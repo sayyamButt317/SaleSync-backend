@@ -11,12 +11,9 @@ from app.agents.aesthetic.state.aesthic_state import AestheticState
 async def AestheticInvoke(
     payload: AestheticState,
 ) -> dict[str, Any]:
-
     start_time = time.time()
-
     try:
         final_state = await WhatsappAestheticGraph_app.ainvoke(payload)
-
         return {
             "data": final_state,
             "_meta": {
@@ -30,7 +27,6 @@ async def AestheticInvoke(
                 ).isoformat(),
             },
         }
-
     except Exception as exc:
         return {
             "error": str(exc),

@@ -1,4 +1,3 @@
-import supabase
 from app.core.exception import InternalServerErrorException
 from app.schema.admin.leads_schema import Leads
 from app.config.credentials_config import config
