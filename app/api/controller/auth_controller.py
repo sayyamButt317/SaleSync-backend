@@ -1,7 +1,9 @@
 from typing import Any, cast
 import re
-import psycopg2
+
 from fastapi import HTTPException, status
+from postgrest.exceptions import APIError
+
 from app.Model.auth_model import (
     AdminLoginRequest,
     AuthUser,
@@ -15,8 +17,19 @@ from app.Model.auth_model import (
     UserRole,
 )
 from app.config.credentials_config import config
-from app.db.connection import get_db, get_supabase
+from app.db.connection import get_supabase
 from app.service.auth.auth import create_access_token, get_password_hash, verify_password
+
+
+def _db_unavailable(exc: Exception) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=(
+            "Database connection failed. Set SUPABASE_URL and "
+            "SUPABASE_SERVICE_ROLE_KEY in the environment. "
+            f"Error: {exc}"
+        ),
+    )
 
 
 def _first_row(data: list[Any] | None) -> dict[str, Any] | None:
@@ -34,12 +47,15 @@ def SlugifyCompanyName(name: str) -> str:
 
 
 async def _tenant_slug_exists(slug: str) -> bool:
-    db = get_db()
-    rows = db.fetchall(
-        "SELECT id FROM tenants WHERE slug = %s LIMIT 1",
-        [slug],
+    supabase = get_supabase()
+    result = (
+        supabase.table(config.SUPABASE_TABLE_TENANTS)
+        .select("id")
+        .eq("slug", slug)
+        .limit(1)
+        .execute()
     )
-    return bool(rows)
+    return _first_row(result.data) is not None
 
 
 async def GetTenantBySlug(slug: str) -> Tenant:
@@ -118,31 +134,28 @@ async def GetUserByEmail(
     allowed_roles: set[UserRole],
 ) -> dict[str, Any]:
     """Look up a tenant-scoped user by email (company login)."""
-    db = get_db()
-    rows = db.fetchall(
-        """
-        SELECT id, email, hashed_password, full_name, role, tenant_id, is_active
-        FROM users
-        WHERE email = %s AND tenant_id IS NOT NULL
-        LIMIT 1
-        """,
-        [email],
+    supabase = get_supabase()
+    result = (
+        supabase.table(config.SUPABASE_TABLE_USERS)
+        .select("id, email, hashed_password, full_name, role, tenant_id, is_active")
+        .eq("email", email)
+        .not_.is_("tenant_id", "null")
+        .limit(1)
+        .execute()
     )
-    return _validate_user_row(_first_row(rows), allowed_roles)
+    return _validate_user_row(_first_row(result.data), allowed_roles)
 
 
 async def GetTenantById(tenant_id: str) -> Tenant:
-    db = get_db()
-    rows = db.fetchall(
-        """
-        SELECT id, name, slug, is_active
-        FROM tenants
-        WHERE id = %s
-        LIMIT 1
-        """,
-        [tenant_id],
+    supabase = get_supabase()
+    result = (
+        supabase.table(config.SUPABASE_TABLE_TENANTS)
+        .select("id, name, slug, is_active")
+        .eq("id", tenant_id)
+        .limit(1)
+        .execute()
     )
-    row = _first_row(rows)
+    row = _first_row(result.data)
     if not row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -185,10 +198,15 @@ def BuildTokenResponse(
 
 
 async def login_user(payload: LoginRequest) -> TokenResponse:
-    user = await GetUserByEmail(
-        email=payload.email,
-        allowed_roles={UserRole.USER, UserRole.ADMIN},
-    )
+    try:
+        user = await GetUserByEmail(
+            email=payload.email,
+            allowed_roles={UserRole.USER, UserRole.ADMIN},
+        )
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            raise
+        raise _db_unavailable(exc) from exc
 
     if not verify_password(payload.password, str(user["hashed_password"])):
         raise HTTPException(
@@ -203,7 +221,13 @@ async def login_user(payload: LoginRequest) -> TokenResponse:
             detail="Invalid email or password",
         )
 
-    tenant = await GetTenantById(str(tenant_id))
+    try:
+        tenant = await GetTenantById(str(tenant_id))
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            raise
+        raise _db_unavailable(exc) from exc
+
     return BuildTokenResponse(user, tenant)
 
 
@@ -322,83 +346,84 @@ async def RegisterCompany(payload: RegisterCompanyRequest) -> RegisterCompanyRes
         )
 
     hashed_password = get_password_hash(payload.company_password)
-    db = get_db()
+    supabase = get_supabase()
+
     try:
-        rows = db.fetchall(
-            """
-            WITH new_tenant AS (
-                INSERT INTO tenants (name, slug)
-                VALUES (%s, %s)
-                RETURNING id, name, slug
-            ),
-            new_business AS (
-                INSERT INTO "businessDetails" (
-                    brand_name, niche, email, phone, whatsapp_number
-                )
-                SELECT
-                    t.name,
-                    %s,
-                    %s,
-                    %s,
-                    %s
-                FROM new_tenant t
-                RETURNING id
-            ),
-            new_user AS (
-                INSERT INTO users (
-                    tenant_id, email, hashed_password, full_name, role, is_active
-                )
-                SELECT
-                    t.id,
-                    %s,
-                    %s,
-                    %s,
-                    'admin',
-                    true
-                FROM new_tenant t
-                RETURNING id, email, full_name
-            )
-            SELECT
-                t.id AS tenant_id,
-                t.name AS company_name,
-                t.slug AS tenant_slug,
-                b.id AS company_id,
-                u.id AS admin_user_id,
-                u.email AS admin_email,
-                u.full_name AS admin_full_name
-            FROM new_tenant t
-            CROSS JOIN new_business b
-            CROSS JOIN new_user u
-            """,
-            [
-                payload.company_name,
-                slug,
-                payload.niche,
-                payload.company_email,
-                payload.phone,
-                payload.whatsapp_number,
-                payload.company_email,
-                hashed_password,
-                payload.company_full_name,
-            ],
+        tenant_result = (
+            supabase.table(config.SUPABASE_TABLE_TENANTS)
+            .insert({"name": payload.company_name, "slug": slug})
+            .execute()
         )
-    except psycopg2.IntegrityError as exc:
+        tenant_row = _first_row(tenant_result.data)
+        if not tenant_row:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to create tenant",
+            )
+
+        tenant_id = str(tenant_row["id"])
+        tenant_slug = str(tenant_row["slug"])
+        company_name = str(tenant_row["name"])
+
+        business_result = (
+            supabase.table(config.SUPABASE_TABLE_BUSINESS_DETAILS)
+            .insert(
+                {
+                    "brand_name": payload.company_name,
+                    "niche": payload.niche,
+                    "email": payload.company_email,
+                    "phone": payload.phone,
+                    "whatsapp_number": payload.whatsapp_number,
+                }
+            )
+            .execute()
+        )
+        business_row = _first_row(business_result.data)
+        if not business_row:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to create business profile",
+            )
+
+        user_result = (
+            supabase.table(config.SUPABASE_TABLE_USERS)
+            .insert(
+                {
+                    "tenant_id": tenant_id,
+                    "email": payload.company_email,
+                    "hashed_password": hashed_password,
+                    "full_name": payload.company_full_name,
+                    "role": UserRole.ADMIN.value,
+                    "is_active": True,
+                }
+            )
+            .execute()
+        )
+        user_row = _first_row(user_result.data)
+        if not user_row:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to create admin user",
+            )
+    except APIError as exc:
+        message = str(getattr(exc, "message", "") or exc)
+        code = getattr(exc, "code", None) or ""
+        if "users" in message and ("schema cache" in message or code == "PGRST205"):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Supabase table public.users is missing. "
+                    "Run app/db/migrations/001_multi_tenant_auth.sql "
+                    "in the Supabase SQL Editor."
+                ),
+            ) from exc
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Company or admin email already exists",
+            detail=f"Company registration conflict: {message}",
         ) from exc
 
-    row = _first_row(rows)
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to register company",
-        )
-
-    tenant_id = str(row["tenant_id"])
-    tenant_slug = str(row["tenant_slug"])
-    admin_user_id = str(row["admin_user_id"])
-    admin_email = str(row["admin_email"])
+    admin_user_id = str(user_row["id"])
+    admin_email = str(user_row["email"])
 
     access_token = create_access_token(
         user_id=admin_user_id,
@@ -415,7 +440,7 @@ async def RegisterCompany(payload: RegisterCompanyRequest) -> RegisterCompanyRes
         role=UserRole.ADMIN,
         tenant_id=tenant_id,
         tenant_slug=tenant_slug,
-        company_name=str(row["company_name"]),
-        company_id=str(row["company_id"]),
-        admin_full_name=row.get("admin_full_name"),
+        company_name=company_name,
+        company_id=str(business_row["id"]),
+        admin_full_name=user_row.get("full_name"),
     )

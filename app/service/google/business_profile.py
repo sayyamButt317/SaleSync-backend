@@ -1,18 +1,16 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
-
 import httpx
 from authlib.integrations.starlette_client import OAuth
 from authlib.integrations.starlette_client.apps import StarletteOAuth2App
 from fastapi import HTTPException
-
 from app.agents.googlereview.schema.review_schema import (
     GoogleBusinessAccount,
     GoogleBusinessLocation,
     GoogleConnectStatusResponse,
 )
 from app.config.credentials_config import config
-from app.db.connection import get_db
+from app.db.connection import get_supabase
 
 GOOGLE_BUSINESS_SCOPES = [
     "openid",
@@ -140,7 +138,7 @@ async def save_connection(
         "connected_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
-    db = get_db()
+    db = get_supabase()
     db.table(config.SUPABASE_TABLE_GOOGLE_BUSINESS_CONNECTIONS).upsert(
         payload,
         on_conflict="user_email",
@@ -148,7 +146,7 @@ async def save_connection(
 
 
 async def get_connection_status(user_email: str) -> GoogleConnectStatusResponse:
-    db = get_db()
+    db = get_supabase()
     result = (
         db.table(config.SUPABASE_TABLE_GOOGLE_BUSINESS_CONNECTIONS)
         .select("user_email, accounts, locations")
@@ -172,7 +170,7 @@ async def get_connection_status(user_email: str) -> GoogleConnectStatusResponse:
 
 
 async def list_accounts(user_email: str) -> list[GoogleBusinessAccount]:
-    db = get_db()
+    db = get_supabase()
     result = (
         db.table(config.SUPABASE_TABLE_GOOGLE_BUSINESS_CONNECTIONS)
         .select("accounts")
@@ -194,7 +192,7 @@ async def list_accounts(user_email: str) -> list[GoogleBusinessAccount]:
 
 
 async def list_locations(user_email: str) -> list[GoogleBusinessLocation]:
-    db = get_db()
+    db = get_supabase()
     result = (
         db.table(config.SUPABASE_TABLE_GOOGLE_BUSINESS_CONNECTIONS)
         .select("locations")

@@ -19,26 +19,32 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     connect()
-    await initialize_redis(app)
+    try:
+        await initialize_redis(app)
+    except Exception as exc:
+        logging.exception("Redis init failed; continuing without agents: %s", exc)
+        app.state.aesthetic_agent = None
+        app.state.realestate_agent = None
+        app.state.redis_exit_stack = None
+        app.state.redis_checkpointer = None
     yield
-    await close_redis(app)
+    try:
+        await close_redis(app)
+    except Exception as exc:
+        logging.exception("Redis shutdown failed: %s", exc)
     close()
 
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "*"
-        # "http://localhost:3000",
-    ],
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["*"],
 )
 app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY)
-
 app.include_router(api_router)
 
 if __name__ == "__main__":

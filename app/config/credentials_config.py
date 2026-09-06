@@ -9,21 +9,21 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default)
 
 class Config(BaseModel):
-    DATABASE_URL: str = Field(
-        default=env(
-            "DATABASE_URL",
-            "postgresql://postgres:123@localhost:5432/SaleSync",
-        )
-    )
-    DB_HOST: str = Field(default=env("DB_HOST", "localhost"))
-    DB_PORT: int = Field(default=int(env("DB_PORT", "5432")))
-    DB_NAME: str = Field(default=env("DB_NAME", "SaleSync"))
-    DB_USER: str = Field(default=env("DB_USER", "postgres"))
-    DB_PASSWORD: str = Field(default=env("DB_PASSWORD", "123"))
-
-    # Legacy Supabase settings (optional, no longer required)
+    # Supabase (primary database)
     SUPABASE_URL: str = Field(default=env("SUPABASE_URL"))
-    SUPABASE_KEY: str = Field(default=env("SUPABASE_KEY"))
+    SUPABASE_KEY: str = Field(
+        default=env("SUPABASE_SERVICE_ROLE_KEY")
+        or env("SUPABASE_KEY")
+        or env("SUPABASE_ANON_KEY")
+    )
+
+    # Optional direct Postgres URL (unused when using Supabase client)
+    DATABASE_URL: str = Field(default=env("DATABASE_URL", ""))
+    DB_HOST: str = Field(default=env("DB_HOST", ""))
+    DB_PORT: int = Field(default=int(env("DB_PORT", "5432") or "5432"))
+    DB_NAME: str = Field(default=env("DB_NAME", ""))
+    DB_USER: str = Field(default=env("DB_USER", ""))
+    DB_PASSWORD: str = Field(default=env("DB_PASSWORD", ""))
 
     OPENAI_API_KEY: str = Field(default=env("OPENAI_API_KEY"))
     OPENAI_MODEL_NAME: str = Field(default=env("OPENAI_MODEL_NAME"))
