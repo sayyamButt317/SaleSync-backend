@@ -5,6 +5,7 @@ from app.utils.printcolors import Colors
 from app.agents.aesthetic.state.aesthic_state import AestheticState, SenderType
 
 async def SendWhatsappReply(state: AestheticState):
+    print(f"{Colors.GREEN }[SendWhatsappReply] State: {state}")
     final_reply = state.get("final_reply") or state.get("response")
     thread_id = state.get("thread_id")
 

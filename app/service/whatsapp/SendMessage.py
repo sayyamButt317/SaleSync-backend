@@ -8,7 +8,8 @@ from app.utils.printcolors import Colors
 
 
 async def SendWhatsappTextMessage(to: str, text: str):
-    
+    print(f"{Colors.GREEN }[SendWhatsappTextMessage] To: {to}, Text: {text}")
+    print("--------------------------------")
     headers = {
         "Authorization": f"Bearer {config.META_WHATSAPP_ACCESSSTOKEN}",
         "Content-Type": "application/json",
@@ -24,7 +25,7 @@ async def SendWhatsappTextMessage(to: str, text: str):
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
             response = await client.post(
-                "https://graph.facebook.com/v22.0/967002123161751/messages",
+                "https://graph.facebook.com/v22.0/912195958636325/messages",
                 headers=headers,
                 json=payload,
             )
@@ -42,19 +43,27 @@ async def SendWhatsappTextMessage(to: str, text: str):
             ) from e
 
 
-async def SendMessageFromClinicToInfluencer(text: str, influencer_id: str, sender: SenderType):
+async def SendMessageFromClinicToUser(text: str, user_id: str, sender: SenderType):
     print(f"{Colors.GREEN}Entering into send_message_from_ishout_to_user")
     print("--------------------------------")
 
     try:
         supabase = connect()
-        users_collection = supabase.table("users").select("*").eq("id", influencer_id).execute()
-        user = users_collection.data[0]
+        users_collection = (
+            supabase.table("users").select("*").eq("id", user_id).execute()
+        )
+        rows = users_collection.data or []
+        if not rows:
+            raise InternalServerErrorException(message="User not found")
 
-        phone = user.get("phone_number")
+        user = rows[0]
+        if not isinstance(user, dict):
+            raise InternalServerErrorException(message="User not found")
+
+        phone = user.get("phone")
         if not phone:
             raise InternalServerErrorException(message="User phone number not found")
-        to = normalize_phone(phone)
+        to = normalize_phone(str(phone))
         headers = {
             "Authorization": f"Bearer {config.META_WHATSAPP_ACCESSSTOKEN}",
             "Content-Type": "application/json",
@@ -75,7 +84,7 @@ async def SendMessageFromClinicToInfluencer(text: str, influencer_id: str, sende
 
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(
-                "https://graph.facebook.com/v22.0/967002123161751/messages",
+                "https://graph.facebook.com/v22.0/912195958636325/messages",
                 headers=headers,
                 json=payload,
             )

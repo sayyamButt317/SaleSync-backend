@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from app.core.exception import InternalServerErrorException
-from app.db.connection import get_db
+from app.db.connection import get_supabase
 from app.config.credentials_config import config
 from app.core.ws_manager import ws_manager
 
@@ -28,7 +28,7 @@ async def SaveConversationMessage(
             "conversation_mode": conversation_mode,
         }
 
-        db = get_db()
+        db = get_supabase()
         db.table(config.SUPABASE_TABLE_AESTHETIC_MESSAGES).insert(payload).execute()
         await ws_manager.BroadcastEvent("aesthetic.message", payload)
         return True

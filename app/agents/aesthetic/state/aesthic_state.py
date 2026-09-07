@@ -16,7 +16,6 @@ class AccountType(str, Enum):
 
 class AestheticRequest(BaseModel):
     message: str
-    company_name: str | None = None
     phone_number: str | None = None
     thread_id: str | None = None
     
