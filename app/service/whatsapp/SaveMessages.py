@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 from app.core.exception import InternalServerErrorException
 from app.db.connection import get_supabase
-from app.config.credentials_config import config
 from app.core.ws_manager import ws_manager
+
+MESSAGES_TABLE = "aesthetic_messages"
 
 
 async def SaveConversationMessage(
@@ -14,7 +15,6 @@ async def SaveConversationMessage(
     human_takeover: bool = False,
     conversation_mode: str = "DEFAULT",
 ):
-
     try:
         timestamp = datetime.now(timezone.utc).isoformat()
         payload = {
@@ -28,9 +28,16 @@ async def SaveConversationMessage(
             "conversation_mode": conversation_mode,
         }
 
+        print(f"[SaveConversationMessage] Saving to table={MESSAGES_TABLE}")
         db = get_supabase()
-        db.table(config.SUPABASE_TABLE_AESTHETIC_MESSAGES).insert(payload).execute()
-        await ws_manager.BroadcastEvent("aesthetic.message", payload)
+        db.table(MESSAGES_TABLE).insert(payload).execute()
+        try:
+            await ws_manager.BroadcastEvent("aesthetic.message", payload)
+        except Exception as broadcast_error:
+            print(
+                f"[SaveConversationMessage] Broadcast failed (message still saved): "
+                f"{broadcast_error}"
+            )
         return True
     except Exception as e:
         print(f"[SaveConversationMessage] Error in saving conversation message: {e}")
