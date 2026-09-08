@@ -11,16 +11,18 @@ from app.agents.aesthetic.state.aesthic_state import (
 async def CancelAppointment(state: AestheticState) -> Command:
     try:
         print("Entering into Cancelling appointment...")
-        company_name = state.get("company_name")
+        from app.agents.aesthetic.Nodes.schedule_appointment import _company_name
+
+        company_name = _company_name(state)
         phone_number = state.get("phone_number")
+        patient_name = state.get("patient_name")
         current_appointment_date = state.get("current_appointment_date")
         current_appointment_time = state.get("current_appointment_time")
 
         required_fields = {
-            "company_name": company_name,
-            "phone_number": phone_number,
-            "current_appointment_date": current_appointment_date,
-            "current_appointment_time": current_appointment_time,
+            "phone number": phone_number,
+            "appointment date": current_appointment_date,
+            "appointment time": current_appointment_time,
         }
 
         missing = [
@@ -38,23 +40,21 @@ async def CancelAppointment(state: AestheticState) -> Command:
                 goto="generate_response",
             )
 
-        assert company_name and phone_number
+        assert phone_number
         assert current_appointment_date and current_appointment_time
         supabase = get_supabase()
-        result = (
+        query = (
             supabase.table(config.SUPABASE_TABLE_APPOINTMENT)
-            .update(
-                {
-                    "appointment_status": "cancelled",
-                }
-            )
-            .eq("company_name", company_name)
-            .eq("phone_number", phone_number)
+            .update({"status": "cancelled"})
+            .eq("companyname", company_name)
             .eq("appointment_date", current_appointment_date)
             .eq("appointment_time", current_appointment_time)
-            .neq("appointment_status", "cancelled")
-            .execute()
+            .neq("status", "cancelled")
         )
+        if patient_name:
+            query = query.eq("customer_name", patient_name)
+
+        result = query.execute()
 
         appointments = cast(
             list[AppointmentState],

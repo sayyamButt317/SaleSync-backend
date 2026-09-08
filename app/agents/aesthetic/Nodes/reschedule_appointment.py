@@ -1,5 +1,5 @@
 from langgraph.types import Command
-
+from app.agents.aesthetic.Nodes.schedule_appointment import _company_name
 from app.config.credentials_config import config
 from app.db.connection import get_supabase
 from app.agents.aesthetic.state.aesthic_state import AestheticState
@@ -8,9 +8,9 @@ from app.agents.aesthetic.state.aesthic_state import AestheticState
 async def RescheduleAppointment(state: AestheticState):
     try:
         print("Entering into Rescheduling appointment...")
-
-        company_name = state.get("company_name")
+        company_name = _company_name(state)
         phone_number = state.get("phone_number")
+        patient_name = state.get("patient_name")
         treatment = state.get("treatment")
         current_appointment_date = state.get("current_appointment_date")
         current_appointment_time = state.get("current_appointment_time")
@@ -18,12 +18,11 @@ async def RescheduleAppointment(state: AestheticState):
         new_appointment_time = state.get("new_appointment_time")
 
         required_fields = {
-            "company_name": company_name,
-            "phone_number": phone_number,
-            "current_appointment_date": current_appointment_date,
-            "current_appointment_time": current_appointment_time,
-            "new_appointment_date": new_appointment_date,
-            "new_appointment_time": new_appointment_time,
+            "phone number": phone_number,
+            "current appointment date": current_appointment_date,
+            "current appointment time": current_appointment_time,
+            "new appointment date": new_appointment_date,
+            "new appointment time": new_appointment_time,
         }
         missing = [k for k, v in required_fields.items() if not v]
 
@@ -38,7 +37,7 @@ async def RescheduleAppointment(state: AestheticState):
                 goto="generate_response",
             )
 
-        assert company_name and phone_number
+        assert phone_number
         assert current_appointment_date and current_appointment_time
         assert new_appointment_date and new_appointment_time
 
@@ -46,21 +45,23 @@ async def RescheduleAppointment(state: AestheticState):
         update_data = {
             "appointment_date": new_appointment_date,
             "appointment_time": new_appointment_time,
-            "appointment_status": "rescheduled",
+            "status": "rescheduled",
         }
         if treatment:
-            update_data["treatment"] = treatment
+            update_data["service"] = treatment
 
-        result = (
+        query = (
             supabase.table(config.SUPABASE_TABLE_APPOINTMENT)
             .update(update_data)
-            .eq("company_name", company_name)
-            .eq("phone_number", phone_number)
+            .eq("companyname", company_name)
             .eq("appointment_date", current_appointment_date)
             .eq("appointment_time", current_appointment_time)
-            .neq("appointment_status", "cancelled")
-            .execute()
+            .neq("status", "cancelled")
         )
+        if patient_name:
+            query = query.eq("customer_name", patient_name)
+
+        result = query.execute()
 
         appointments = result.data or []
 

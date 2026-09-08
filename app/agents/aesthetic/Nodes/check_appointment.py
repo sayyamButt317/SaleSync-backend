@@ -1,7 +1,9 @@
 from langgraph.types import Command
+
+from app.agents.aesthetic.Nodes.schedule_appointment import _company_name
+from app.agents.aesthetic.state.aesthic_state import AestheticState
 from app.config.credentials_config import config
 from app.db.connection import get_supabase
-from app.agents.aesthetic.state.aesthic_state import AestheticState
 
 
 async def CheckAppointment(state: AestheticState):
@@ -20,11 +22,12 @@ async def CheckAppointment(state: AestheticState):
         )
 
     try:
+        company_name = _company_name(state)
         supabase = get_supabase()
         result = (
             supabase.table(config.SUPABASE_TABLE_APPOINTMENT)
             .select("*")
-            .eq("companyname", state.get("company_name"))
+            .eq("companyname", company_name)
             .eq("appointment_date", appointment_date)
             .eq("appointment_time", appointment_time)
             .neq("status", "cancelled")
@@ -36,6 +39,7 @@ async def CheckAppointment(state: AestheticState):
         if appointments:
             return Command(
                 update={
+                    "company_name": company_name,
                     "appointment": appointments[0],
                     "response": (
                         "Sorry, that appointment slot is already booked. "
@@ -47,6 +51,7 @@ async def CheckAppointment(state: AestheticState):
 
         return Command(
             update={
+                "company_name": company_name,
                 "appointment": None,
             },
             goto="schedule_appointment",

@@ -32,7 +32,7 @@ ROUTES: Final[dict[Intent, NextNode]] = {
 }
 
 
-def _resolve_intent(state: AestheticState) -> Intent:
+def IntentForCollectingAppointmentDetails(state: AestheticState) -> Intent:
     classification = state.get("classification")
     if classification is None:
         return Intent.OTHER
@@ -49,7 +49,7 @@ async def CollectAppointmentDetails(
     state: AestheticState,
 ) -> Command:
     print("Entering into Collecting appointment details...")
-    intent = _resolve_intent(state)
+    intent = IntentForCollectingAppointmentDetails(state)
     missing_fields: list[str] = []
 
     if intent in (Intent.BOOKING, Intent.CONSULTATION):

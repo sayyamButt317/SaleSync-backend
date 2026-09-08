@@ -1,9 +1,8 @@
 from datetime import datetime, timezone
-
 from fastapi import HTTPException, Request
-
 from app.agents.aesthetic.invoke.aesthetic_invoke import AestheticInvoke
 from app.agents.aesthetic.state.aesthic_state import AestheticState
+from app.config.credentials_config import config
 from app.core.ws_manager import ws_manager
 from app.service.whatsapp.SaveMessages import SaveConversationMessage
 from app.utils.enums import SenderType
@@ -94,8 +93,9 @@ async def handle_whatsapp_events(request: Request):
             "message": str(msg_text),
             "phone_number": str(thread_id),
             "thread_id": str(thread_id),
+            "company_name": config.DEFAULT_COMPANY_NAME,
         }
-        result = await AestheticInvoke(state)
+        result = await AestheticInvoke(state, request=request)
 
         print(
             f"[handle_whatsapp_events] aesthetic status="

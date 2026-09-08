@@ -131,3 +131,6 @@ class AestheticState(TypedDict, total=False):
     thread_id: str | None
     error: str | None
     takeover_state: TakeoverState
+    # Memory (not always present on every turn)
+    conversation_history: list
+    last_appointment: dict | None

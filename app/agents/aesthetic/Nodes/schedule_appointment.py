@@ -1,27 +1,31 @@
-import uuid
 from langgraph.types import Command
+
+from app.agents.aesthetic.state.aesthic_state import AestheticState
 from app.config.credentials_config import config
 from app.db.connection import get_supabase
-from app.agents.aesthetic.state.aesthic_state import AestheticState
+
+
+def _company_name(state: AestheticState) -> str:
+    return (state.get("company_name") or config.DEFAULT_COMPANY_NAME).strip()
 
 
 async def ScheduleAppointment(state: AestheticState) -> Command:
     try:
         print("Entering into Scheduling appointment...")
-        company_name = state.get("company_name")
+        company_name = _company_name(state)
         patient_name = state.get("patient_name")
         phone_number = state.get("phone_number")
         treatment = state.get("treatment")
         appointment_date = state.get("new_appointment_date")
         appointment_time = state.get("new_appointment_time")
 
+        # company_name is system-owned — never ask the user for it.
         required_fields = {
-            "company_name": company_name,
-            "patient_name": patient_name,
-            "phone_number": phone_number,
+            "patient name": patient_name,
+            "phone number": phone_number,
             "treatment": treatment,
-            "new_appointment_date": appointment_date,
-            "new_appointment_time": appointment_time,
+            "appointment date": appointment_date,
+            "appointment time": appointment_time,
         }
         missing = [k for k, v in required_fields.items() if not v]
 
@@ -36,21 +40,19 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
                 goto="generate_response",
             )
 
-        # Guaranteed present after the missing-fields check above.
-        assert company_name and patient_name and phone_number
+        assert patient_name and phone_number
         assert treatment and appointment_date and appointment_time
 
         supabase = get_supabase()
 
+        # Match existing Supabase appointment schema.
         appointment = {
-            "appointment_id": str(uuid.uuid4()),
-            "company_name": company_name,
-            "patient_name": patient_name,
-            "phone_number": phone_number,
-            "treatment": treatment,
+            "companyname": company_name,
+            "customer_name": patient_name,
+            "service": treatment,
             "appointment_date": appointment_date,
             "appointment_time": appointment_time,
-            "appointment_status": "scheduled",
+            "status": "scheduled",
         }
 
         result = (
@@ -63,12 +65,13 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
 
         return Command(
             update={
+                "company_name": company_name,
                 "appointment": appointment_data,
                 "appointment_status": "scheduled",
                 "response": (
-                    f"Your {appointment['treatment']} appointment has been "
-                    f"scheduled for {appointment['appointment_date']} at "
-                    f"{appointment['appointment_time']}."
+                    f"Your {treatment} appointment has been "
+                    f"scheduled for {appointment_date} at "
+                    f"{appointment_time}."
                 ),
             },
             goto="generate_response",

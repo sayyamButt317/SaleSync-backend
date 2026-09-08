@@ -56,6 +56,9 @@ class Config(BaseModel):
     )
     SUPABASE_TABLE_LEADS: str = Field(default=env("SUPABASE_TABLE_LEADS", "leads"))
     SUPABASE_TABLE_APPOINTMENT: str = Field(default=env("SUPABASE_TABLE_APPOINTMENT", "appointment"))
+    DEFAULT_COMPANY_NAME: str = Field(
+        default=env("DEFAULT_COMPANY_NAME", "Marina AI")
+    )
     SUPABASE_TABLE_PROPERTIES: str = Field(default=env("SUPABASE_TABLE_PROPERTIES", "properties"))
     SUPABASE_TABLE_QUALIFIED_LEADS: str = Field(
         default=env("SUPABASE_TABLE_QUALIFIED_LEADS", "qualified_leads")
