@@ -95,6 +95,9 @@ async def handle_whatsapp_events(request: Request):
             "thread_id": str(thread_id),
             "company_name": config.DEFAULT_COMPANY_NAME,
         }
+        # Seed patient name from WhatsApp profile when available.
+        if user_name and user_name != "WhatsApp User":
+            state["patient_name"] = user_name
         result = await AestheticInvoke(state, request=request)
 
         print(

@@ -32,29 +32,39 @@ class AppointmentDetails(BaseModel):
 
     treatment: str | None = Field(
         default=None,
-        description="Treatment requested by the patient.",
+        description="Treatment name if mentioned, e.g. PRP, Botox, HydraFacial.",
     )
 
-    # Existing appointment
     current_appointment_date: str | None = Field(
         default=None,
-        description="Current appointment date in YYYY-MM-DD format.",
+        description=(
+            "Existing appointment date as YYYY-MM-DD. "
+            "Accept inputs like 9/9/2026 or 09-09-2026."
+        ),
     )
 
     current_appointment_time: str | None = Field(
         default=None,
-        description="Current appointment time in HH:MM format.",
+        description=(
+            "Existing appointment time as HH:MM 24-hour. "
+            "Accept inputs like 7pm or 7:00pm."
+        ),
     )
 
-    # New appointment (booking/reschedule)
     new_appointment_date: str | None = Field(
         default=None,
-        description="New appointment date in YYYY-MM-DD format.",
+        description=(
+            "New booking date as YYYY-MM-DD. "
+            "Accept inputs like 9/9/2026, 9-9-2026, 2026-09-09."
+        ),
     )
 
     new_appointment_time: str | None = Field(
         default=None,
-        description="New appointment time in HH:MM format.",
+        description=(
+            "New booking time as HH:MM 24-hour. "
+            "Accept inputs like 7pm, 7:00pm, 19:00."
+        ),
     )
 
 

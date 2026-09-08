@@ -1,11 +1,18 @@
 from typing import cast
+
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 from langgraph.types import Command
 
 from app.agents.aesthetic.state.aesthic_state import (
     AestheticState,
+    Intent,
     IntentClassification,
+)
+from app.agents.aesthetic.utils.appointment_parse import (
+    booking_in_progress,
+    has_date_or_time,
+    looks_like_slot_message,
 )
 
 INTENT_PROMPT = ChatPromptTemplate.from_messages(
@@ -13,101 +20,131 @@ INTENT_PROMPT = ChatPromptTemplate.from_messages(
         (
             "system",
             """
-You are an intent classification assistant for an aesthetic clinic.
+You classify intent for an aesthetic clinic WhatsApp assistant.
 
-Your ONLY responsibility is to classify the user's primary intent.
+Active booking context (already known this chat):
+{booking_context}
 
-Intent definitions:
+Classify the user's latest message.
 
-- booking:
-  User wants to book a NEW treatment appointment.
+Intents:
+- booking: wants a NEW appointment, OR is answering booking questions
+  (name, treatment, date, time) while a booking is already in progress
+- consultation: wants a consultation
+- request_appointment: asking about an EXISTING appointment
+- reschedule: change an existing appointment
+- cancellation: cancel an existing appointment
+- pricing / treatment / info / faq / review / complaint / suggestion / other
 
-- consultation:
-  User wants to schedule a consultation.
+Important:
+- Short replies like "PRP", "9/9/2026", "7pm", "Sayyam", or
+  "PRP, 9/9/2026, 7:00pm" during an active booking are intent=booking
+  with high confidence (>= 0.9).
+- Prefer booking over other when the user is clearly filling appointment slots.
 
-- request_appointment:
-  User is asking about an EXISTING appointment.
-
-- reschedule:
-  User wants to change an EXISTING appointment.
-
-- cancellation:
-  User wants to cancel an EXISTING appointment.
-
-- pricing:
-  User asks about prices, discounts or packages.
-
-- treatment:
-  User asks about Botox, fillers, laser,
-  HydraFacial, PRP, recovery, side effects, etc.
-
-- info:
-  User asks about clinic information.
-
-- faq:
-  Frequently asked questions.
-
-- review:
-  Positive feedback.
-
-- complaint:
-  Complaint.
-
-- suggestion:
-  Suggestion.
-
-- other:
-  Anything else.
-
-Return ONLY the structured response.
-"""
+Return structured intent + confidence only.
+""",
         ),
         ("human", "{message}"),
     ]
 )
 
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0,
-)
+_llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+INTENT_CLASSIFIER = INTENT_PROMPT | _llm.with_structured_output(IntentClassification)
 
-INTENT_CLASSIFIER = (
-    INTENT_PROMPT
-    | llm.with_structured_output(IntentClassification)
-)
+CONFIDENCE_THRESHOLD = 0.55
+_BOOKING_FLOW = {
+    Intent.BOOKING,
+    Intent.CONSULTATION,
+    Intent.RESCHEDULE,
+    Intent.CANCELLATION,
+}
 
-CONFIDENCE_THRESHOLD = 0.60
+
+def _booking_context(state: AestheticState) -> str:
+    parts: list[str] = []
+    for label, key in (
+        ("patient_name", "patient_name"),
+        ("treatment", "treatment"),
+        ("date", "new_appointment_date"),
+        ("time", "new_appointment_time"),
+        ("phone", "phone_number"),
+    ):
+        value = state.get(key)
+        if value:
+            parts.append(f"{label}={value}")
+    prev = state.get("classification")
+    if prev is not None:
+        parts.append(f"previous_intent={prev.intent.value}")
+    return ", ".join(parts) if parts else "none"
 
 
-async def IntentClassifier(
-    state: AestheticState,
-) -> Command:
+def _force_booking_followup(state: AestheticState, message: str) -> bool:
+    if has_date_or_time(message):
+        return True
+    if booking_in_progress(state) and looks_like_slot_message(message):
+        return True
+    prev = state.get("classification")
+    if prev and prev.intent in _BOOKING_FLOW and looks_like_slot_message(message):
+        return True
+    return False
+
+
+async def IntentClassifier(state: AestheticState) -> Command:
     message = state["message"]
     print(f"Entering into Intent Classifier: {message}")
+
+    if _force_booking_followup(state, message):
+        prev = state.get("classification")
+        intent = (
+            prev.intent
+            if prev and prev.intent in _BOOKING_FLOW
+            else Intent.BOOKING
+        )
+        classification = IntentClassification(intent=intent, confidence=0.95)
+        print(f"[IntentClassifier] Forced follow-up intent={intent.value}")
+        return Command(
+            update={"classification": classification},
+            goto="appointment_details_extractor",
+        )
+
     classification = cast(
         IntentClassification,
         await INTENT_CLASSIFIER.ainvoke(
             {
                 "message": message,
+                "booking_context": _booking_context(state),
             }
         ),
     )
 
+    if (
+        classification.intent == Intent.OTHER
+        and booking_in_progress(state)
+        and looks_like_slot_message(message)
+    ):
+        classification = IntentClassification(intent=Intent.BOOKING, confidence=0.9)
+
     if classification.confidence < CONFIDENCE_THRESHOLD:
-        return Command(
-            update={
-                "classification": classification,
-                "response": (
-                    "I'm not completely sure I understood your request. "
-                    "Could you please rephrase it?"
-                ),
-            },
-            goto="generate_response",
-        )
+        # Slot-looking replies should never die as "please rephrase".
+        if looks_like_slot_message(message):
+            classification = IntentClassification(
+                intent=Intent.BOOKING,
+                confidence=0.85,
+            )
+        else:
+            return Command(
+                update={
+                    "classification": classification,
+                    "response": (
+                        "I'm not completely sure I understood your request. "
+                        "Could you please rephrase it?"
+                    ),
+                },
+                goto="generate_response",
+            )
 
     return Command(
-        update={
-            "classification": classification,
-        },
+        update={"classification": classification},
         goto="appointment_details_extractor",
     )

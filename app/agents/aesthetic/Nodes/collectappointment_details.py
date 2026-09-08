@@ -1,9 +1,8 @@
 from typing_extensions import Final, Literal
 from langgraph.types import Command
-from app.agents.aesthetic.state.aesthic_state import (
-    AestheticState,
-    Intent,
-)
+
+from app.agents.aesthetic.state.aesthic_state import AestheticState, Intent
+from app.agents.aesthetic.utils.appointment_parse import booking_in_progress
 
 NextNode = Literal[
     "schedule_appointment",
@@ -38,76 +37,81 @@ def IntentForCollectingAppointmentDetails(state: AestheticState) -> Intent:
         return Intent.OTHER
 
     intent = classification.intent
+
+    # Treatment questions that also include booking slots → booking flow.
     if intent == Intent.TREATMENT and (
         state.get("new_appointment_date") or state.get("new_appointment_time")
     ):
         return Intent.BOOKING
+
+    # Keep collecting if slots are partially filled.
+    if intent == Intent.OTHER and booking_in_progress(state):
+        return Intent.BOOKING
+
     return intent
 
 
-async def CollectAppointmentDetails(
-    state: AestheticState,
-) -> Command:
+def _missing_label(value: object | None, label: str, missing: list[str]) -> None:
+    if not value:
+        missing.append(label)
+
+
+async def CollectAppointmentDetails(state: AestheticState) -> Command:
     print("Entering into Collecting appointment details...")
     intent = IntentForCollectingAppointmentDetails(state)
-    missing_fields: list[str] = []
+    missing: list[str] = []
 
     if intent in (Intent.BOOKING, Intent.CONSULTATION):
-        if not state.get("patient_name"):
-            missing_fields.append("patient name")
-        if not state.get("phone_number"):
-            missing_fields.append("phone number")
-        if not state.get("treatment"):
-            missing_fields.append("treatment")
-        if not state.get("new_appointment_date"):
-            missing_fields.append("appointment date")
-        if not state.get("new_appointment_time"):
-            missing_fields.append("appointment time")
+        _missing_label(state.get("patient_name"), "patient name", missing)
+        _missing_label(state.get("phone_number"), "phone number", missing)
+        _missing_label(state.get("treatment"), "treatment", missing)
+        _missing_label(state.get("new_appointment_date"), "appointment date", missing)
+        _missing_label(state.get("new_appointment_time"), "appointment time", missing)
     elif intent == Intent.CANCELLATION:
-        if not state.get("phone_number"):
-            missing_fields.append("phone number")
-
-        if not state.get("current_appointment_date"):
-            missing_fields.append("appointment date")
-
-        if not state.get("current_appointment_time"):
-            missing_fields.append("appointment time")
-
+        _missing_label(state.get("phone_number"), "phone number", missing)
+        _missing_label(
+            state.get("current_appointment_date"), "appointment date", missing
+        )
+        _missing_label(
+            state.get("current_appointment_time"), "appointment time", missing
+        )
     elif intent == Intent.RESCHEDULE:
-
-        if not state.get("phone_number"):
-            missing_fields.append("phone number")
-
-        if not state.get("current_appointment_date"):
-            missing_fields.append("current appointment date")
-
-        if not state.get("current_appointment_time"):
-            missing_fields.append("current appointment time")
-
-        if not state.get("new_appointment_date"):
-            missing_fields.append("new appointment date")
-
-        if not state.get("new_appointment_time"):
-            missing_fields.append("new appointment time")
-
+        _missing_label(state.get("phone_number"), "phone number", missing)
+        _missing_label(
+            state.get("current_appointment_date"),
+            "current appointment date",
+            missing,
+        )
+        _missing_label(
+            state.get("current_appointment_time"),
+            "current appointment time",
+            missing,
+        )
+        _missing_label(
+            state.get("new_appointment_date"), "new appointment date", missing
+        )
+        _missing_label(
+            state.get("new_appointment_time"), "new appointment time", missing
+        )
     elif intent == Intent.APPOINTMENT:
+        _missing_label(state.get("phone_number"), "phone number", missing)
 
-        if not state.get("phone_number"):
-            missing_fields.append("phone number")
+    print(
+        f"[CollectAppointmentDetails] intent={intent.value} "
+        f"missing={missing} "
+        f"date={state.get('new_appointment_date')} "
+        f"time={state.get('new_appointment_time')} "
+        f"treatment={state.get('treatment')}"
+    )
 
-    if missing_fields:
+    if missing:
         return Command(
             update={
                 "response": (
-                    "I just need your "
-                    + ", ".join(missing_fields)
-                    + " to continue."
+                    "I just need your " + ", ".join(missing) + " to continue."
                 )
             },
             goto="generate_response",
         )
 
-    return Command(
-        update={},
-        goto=ROUTES[intent],
-    )
+    return Command(update={}, goto=ROUTES[intent])
