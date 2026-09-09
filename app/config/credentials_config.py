@@ -66,6 +66,9 @@ class Config(BaseModel):
     SUPABASE_TABLE_AESTHETIC_MESSAGES: str = Field(
         default=env("SUPABASE_TABLE_AESTHETIC_MESSAGES", "aesthetic_messages")
     )
+    SUPABASE_TABLE_CLINIC_SERVICES: str = Field(
+        default=env("SUPABASE_TABLE_CLINIC_SERVICES", "clinic_services")
+    )
 
     REDIS_PORT: int = Field(default=int(env("REDIS_PORT", "6379")))
     REDIS_USERNAME: str = Field(default=env("REDIS_USERNAME", "default"))

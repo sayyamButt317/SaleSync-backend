@@ -1,8 +1,23 @@
 from typing import Any
+
 from fastapi import HTTPException, status
+
+from app.Model.auth_model import AuthUser
 from app.config.credentials_config import config
 from app.core.exception import InternalServerErrorException
 from app.db.connection import get_supabase
+from app.schema.company.handoff_schema import (
+    AdminConversationMessageRequest,
+    ConversationHandoffRequest,
+)
+from app.service.whatsapp.SaveMessages import SaveConversationMessage
+from app.service.whatsapp.SendMessage import SendWhatsappTextMessage
+from app.service.whatsapp.conversation_control import (
+    get_conversation_control,
+    list_handoff_map,
+    set_conversation_handoff,
+)
+from app.utils.enums import SenderType
 
 MESSAGES_TABLE = "aesthetic_messages"
 
@@ -58,6 +73,8 @@ async def list_conversations(limit: int = 100) -> list[dict[str, Any]]:
                     "last_message": row.get("message"),
                     "last_timestamp": row.get("timestamp"),
                     "conversation_mode": row.get("conversation_mode"),
+                    "agent_paused": False,
+                    "human_takeover": False,
                 }
             elif is_customer_name and not conversations[thread_id].get("username"):
                 conversations[thread_id]["username"] = name
@@ -83,7 +100,17 @@ async def list_conversations(limit: int = 100) -> list[dict[str, Any]]:
             ):
                 conversations[thread_id]["username"] = name
 
-        return list(conversations.values())[:limit]
+        items = list(conversations.values())[:limit]
+        handoff_map = await list_handoff_map(
+            [str(item.get("thread_id") or "") for item in items]
+        )
+        for item in items:
+            control = handoff_map.get(str(item.get("thread_id") or ""), {})
+            item["agent_paused"] = bool(control.get("agent_paused", False))
+            item["human_takeover"] = bool(control.get("human_takeover", False))
+            if control.get("conversation_mode"):
+                item["conversation_mode"] = control.get("conversation_mode")
+        return items
     except Exception as e:
         print(f"[list_conversations] Error: {e}")
         raise InternalServerErrorException(
@@ -133,10 +160,16 @@ async def get_conversation_by_thread_id(thread_id: str) -> dict[str, Any]:
                 customer_name = name
                 break
 
+        control = await get_conversation_control(thread_id)
         return {
             "thread_id": thread_id,
             "username": customer_name or latest.get("username"),
             "message_count": len(messages),
+            "agent_paused": bool(control.get("agent_paused", False)),
+            "human_takeover": bool(control.get("human_takeover", False)),
+            "conversation_mode": control.get("conversation_mode")
+            or latest.get("conversation_mode"),
+            "handoff": control,
             "messages": messages,
         }
     except HTTPException:
@@ -146,6 +179,92 @@ async def get_conversation_by_thread_id(thread_id: str) -> dict[str, Any]:
         raise InternalServerErrorException(
             message=f"Error getting conversation: {e}"
         ) from e
+
+
+async def get_conversation_handoff(thread_id: str) -> dict[str, Any]:
+    return await get_conversation_control(thread_id)
+
+
+async def update_conversation_handoff(
+    thread_id: str,
+    payload: ConversationHandoffRequest,
+    current_user: AuthUser,
+) -> dict[str, Any]:
+    updated_by = (
+        (current_user.full_name or "").strip()
+        or (current_user.email or "").strip()
+        or current_user.id
+    )
+    return await set_conversation_handoff(
+        thread_id,
+        agent_paused=payload.agent_paused,
+        human_takeover=payload.human_takeover,
+        conversation_mode=payload.conversation_mode,
+        updated_by=updated_by,
+    )
+
+
+async def send_admin_conversation_message(
+    thread_id: str,
+    payload: AdminConversationMessageRequest,
+    current_user: AuthUser,
+) -> dict[str, Any]:
+    """Pause AI (if needed), send WhatsApp text as HUMAN, and persist the message."""
+    thread_id = (thread_id or "").strip()
+    message = (payload.message or "").strip()
+    if not thread_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="thread_id is required",
+        )
+    if not message:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="message is required",
+        )
+
+    control = await get_conversation_control(thread_id)
+    if not control.get("agent_paused"):
+        updated_by = (
+            (current_user.full_name or "").strip()
+            or (current_user.email or "").strip()
+            or current_user.id
+        )
+        control = await set_conversation_handoff(
+            thread_id,
+            agent_paused=True,
+            human_takeover=True,
+            conversation_mode="HUMAN",
+            updated_by=updated_by,
+        )
+
+    await SendWhatsappTextMessage(to=thread_id, text=message)
+
+    admin_name = (
+        (current_user.full_name or "").strip()
+        or (current_user.email or "").strip()
+        or "Admin"
+    )
+    await SaveConversationMessage(
+        thread_id=thread_id,
+        username=admin_name,
+        sender=SenderType.HUMAN.value,
+        message=message,
+        agent_paused=True,
+        human_takeover=True,
+        conversation_mode=str(control.get("conversation_mode") or "HUMAN"),
+    )
+
+    return {
+        "thread_id": thread_id,
+        "sender": SenderType.HUMAN.value,
+        "message": message,
+        "username": admin_name,
+        "agent_paused": True,
+        "human_takeover": True,
+        "conversation_mode": control.get("conversation_mode") or "HUMAN",
+        "status": "sent",
+    }
 
 
 async def delete_conversation_by_thread_id(thread_id: str) -> dict[str, Any]:

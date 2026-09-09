@@ -5,6 +5,7 @@ from app.agents.aesthetic.state.aesthic_state import AestheticState
 from app.config.credentials_config import config
 from app.core.ws_manager import ws_manager
 from app.service.whatsapp.SaveMessages import SaveConversationMessage
+from app.service.whatsapp.conversation_control import is_agent_paused
 from app.utils.enums import SenderType
 
 
@@ -46,11 +47,15 @@ async def process_incoming_user_message(
     msg_text: str,
 ) -> None:
     """Persist the inbound user message and notify any open sockets."""
+    paused = await is_agent_paused(thread_id)
     await SaveConversationMessage(
         thread_id=thread_id,
         username=profile_name,
         sender=SenderType.USER.value,
         message=msg_text,
+        agent_paused=paused,
+        human_takeover=paused,
+        conversation_mode="HUMAN" if paused else "DEFAULT",
     )
     try:
         await ws_manager.BroadcastEvent(
@@ -60,6 +65,8 @@ async def process_incoming_user_message(
                 "sender": "USER",
                 "message": msg_text,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
+                "agent_paused": paused,
+                "human_takeover": paused,
             },
         )
     except Exception as broadcast_error:
@@ -88,6 +95,18 @@ async def handle_whatsapp_events(request: Request):
         )
 
         await process_incoming_user_message(str(thread_id), user_name, str(msg_text))
+
+        if await is_agent_paused(str(thread_id)):
+            print(
+                f"[handle_whatsapp_events] agent paused for {thread_id}; "
+                "skipping AestheticInvoke (human handoff)"
+            )
+            return {
+                "status": "human_handoff",
+                "thread_id": str(thread_id),
+                "agent_paused": True,
+                "message": "AI paused; message saved for admin reply",
+            }
 
         state: AestheticState = {
             "message": str(msg_text),

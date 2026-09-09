@@ -72,6 +72,7 @@ class Intent(str, Enum):
     BOOKING = "booking"
     CONSULTATION = "consultation"
     APPOINTMENT = "request_appointment"
+    REMINDER = "reminder"
     RESCHEDULE = "reschedule"
     CANCELLATION = "cancellation"
     PRICING = "pricing"
@@ -81,6 +82,8 @@ class Intent(str, Enum):
     REVIEW = "review"
     COMPLAINT = "complaint"
     SUGGESTION = "suggestion"
+    RECOMMENDATION = "recommendation"
+    OBJECTION = "objection"
     OTHER = "other"
 
 

@@ -10,6 +10,9 @@ NextNode = Literal[
     "reschedule_appointment",
     "search_documentation",
     "cancel_appointment",
+    "appointment_reminder",
+    "recommend_treatment",
+    "objection_handling",
     "feedback",
     "generate_response",
 ]
@@ -17,16 +20,19 @@ NextNode = Literal[
 ROUTES: Final[dict[Intent, NextNode]] = {
     Intent.BOOKING: "check_appointment",
     Intent.CONSULTATION: "check_appointment",
-    Intent.APPOINTMENT: "check_appointment",
+    Intent.APPOINTMENT: "appointment_reminder",
+    Intent.REMINDER: "appointment_reminder",
     Intent.RESCHEDULE: "reschedule_appointment",
     Intent.CANCELLATION: "cancel_appointment",
     Intent.PRICING: "search_documentation",
     Intent.INFO: "search_documentation",
     Intent.FAQ: "search_documentation",
     Intent.TREATMENT: "search_documentation",
+    Intent.RECOMMENDATION: "recommend_treatment",
+    Intent.OBJECTION: "objection_handling",
     Intent.REVIEW: "feedback",
     Intent.COMPLAINT: "feedback",
-    Intent.SUGGESTION: "feedback",
+    Intent.SUGGESTION: "recommend_treatment",
     Intent.OTHER: "generate_response",
 }
 
@@ -94,7 +100,7 @@ async def CollectAppointmentDetails(state: AestheticState) -> Command:
         _missing_label(
             state.get("new_appointment_time"), "new appointment time", missing
         )
-    elif intent == Intent.APPOINTMENT:
+    elif intent in (Intent.APPOINTMENT, Intent.REMINDER):
         _missing_label(state.get("phone_number"), "phone number", missing)
 
     print(

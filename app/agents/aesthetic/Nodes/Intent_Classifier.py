@@ -42,8 +42,9 @@ Your job:
 6) reply_hint — internal coaching for the reply writer (not shown raw to user)
 
 Intents:
-booking, consultation, request_appointment, reschedule, cancellation,
-pricing, treatment, info, faq, review, complaint, suggestion, other
+booking, consultation, request_appointment, reminder, reschedule, cancellation,
+pricing, treatment, recommendation, objection, info, faq, review, complaint,
+suggestion, other
 
 Examples of mature judgment (not keyword matching):
 - After a booking was confirmed, "also for my friend" → booking,
@@ -52,7 +53,16 @@ Examples of mature judgment (not keyword matching):
   clear date/time, next_step=extract or clarify asking for the new slot
 - "9/9/2026 7pm" while booking in progress → booking, reset=false,
   is_continuing_booking=true, next_step=extract
-- "how much is Botox?" → pricing or treatment, next_step=extract or direct_reply
+- "remind me about my appointment" / "what's my appointment?" → reminder,
+  next_step=extract
+- "I have acne and acne scars, what do you recommend?" → recommendation,
+  next_step=extract
+- "which treatment is best for pigmentation?" → recommendation
+- "500 AED is too expensive" / "can you give a discount?" /
+  "I'll ask my husband" / "I need to think about it" /
+  "is there something cheaper?" / "I don't have time this week" → objection,
+  next_step=extract
+- "how much is Botox?" → pricing or treatment, next_step=extract
 - "thanks!" → other, next_step=direct_reply
 
 Be confident when meaning is clear. Use clarify only when truly unsure.
