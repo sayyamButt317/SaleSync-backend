@@ -46,6 +46,7 @@ async def RescheduleAppointment(state: AestheticState):
             "appointment_date": new_appointment_date,
             "appointment_time": new_appointment_time,
             "status": "rescheduled",
+            "customer_phone": str(phone_number).strip(),
         }
         if treatment:
             update_data["service"] = treatment

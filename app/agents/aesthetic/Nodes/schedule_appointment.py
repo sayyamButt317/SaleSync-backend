@@ -1,5 +1,4 @@
 from langgraph.types import Command
-
 from app.agents.aesthetic.state.aesthic_state import AestheticState
 from app.config.credentials_config import config
 from app.db.connection import get_supabase
@@ -46,11 +45,10 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
         assert treatment and appointment_date and appointment_time
 
         supabase = get_supabase()
-
-        # Match existing Supabase appointment schema.
         appointment = {
             "companyname": company_name,
             "customer_name": patient_name,
+            "customer_phone": str(phone_number).strip(),
             "service": treatment,
             "appointment_date": appointment_date,
             "appointment_time": appointment_time,
