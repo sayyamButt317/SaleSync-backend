@@ -282,14 +282,19 @@ async def RecommendTreatment(state: AestheticState) -> Command:
         "retrieved_documents": recommended_rows,
         "response": "\n".join(facts_parts),
     }
-    # Only seed treatment when the user has not already chosen one.
+    # Prefer an explicit treatment named in this message; never overwrite
+    # a chosen treatment with an unrelated catalog primary (e.g. Botox).
+    from app.agents.aesthetic.utils.appointment_parse import extract_treatment
+
+    mentioned = extract_treatment(message)
     existing_treatment = str(treatment or "").strip()
-    if primary and not existing_treatment:
-        update["treatment"] = primary
+    if mentioned:
+        update["treatment"] = mentioned
         update["awaiting_booking_confirm"] = True
     elif existing_treatment:
         update["treatment"] = existing_treatment
         update["awaiting_booking_confirm"] = True
+    # Do NOT auto-pick catalog primary — that was flipping chats to Botox.
 
     if not include_prices and not include_availability:
         update["reply_hint"] = (

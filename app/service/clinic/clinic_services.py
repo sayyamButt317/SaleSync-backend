@@ -197,19 +197,17 @@ def match_services_for_query(
     message: str | None = None,
     treatment: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Filter catalog rows relevant to the user message / treatment mention."""
-    needles = [
-        text
-        for text in (
-            (treatment or "").strip().lower(),
-            (message or "").strip().lower(),
-        )
-        if text
-    ]
-    if not needles:
+    """Filter catalog rows relevant to the user message / treatment mention.
+
+    Services named in the latest message outrank a stale treatment in state
+    (e.g. user asks microneedling price while state still has HydraFacial).
+    """
+    message_l = (message or "").strip().lower()
+    treatment_l = (treatment or "").strip().lower()
+    if not message_l and not treatment_l:
         return services
 
-    matched: list[dict[str, Any]] = []
+    scored: list[tuple[int, dict[str, Any]]] = []
     for row in services:
         labels = [str(row.get("name") or "").strip().lower()]
         labels.extend(
@@ -218,10 +216,28 @@ def match_services_for_query(
             if str(a).strip()
         )
         labels = [label for label in labels if label]
-        if any(
-            label in needle or needle in label
-            for label in labels
-            for needle in needles
-        ):
-            matched.append(row)
-    return matched
+        if not labels:
+            continue
+
+        message_hit = bool(
+            message_l
+            and any(label in message_l or message_l in label for label in labels)
+        )
+        treatment_hit = bool(
+            treatment_l
+            and any(
+                label == treatment_l
+                or label in treatment_l
+                or treatment_l in label
+                for label in labels
+            )
+        )
+        if not message_hit and not treatment_hit:
+            continue
+        # Prefer explicit message mentions over stale state treatment.
+        score = 2 if message_hit else 0
+        score += 1 if treatment_hit else 0
+        scored.append((score, row))
+
+    scored.sort(key=lambda item: (-item[0], str(item[1].get("name") or "").lower()))
+    return [row for _, row in scored]

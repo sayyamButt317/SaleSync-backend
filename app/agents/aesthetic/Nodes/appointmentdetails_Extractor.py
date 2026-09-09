@@ -156,8 +156,17 @@ def _merge_details(
 
     merged_date = _prefer(new_date, prior_date)
     merged_time = _prefer(new_time, prior_time)
-    merged_name = _prefer(details.patient_name, parsed_name, prior_name)
-    merged_treatment = _prefer(details.treatment, parsed_treatment, prior_treatment)
+    merged_name = _prefer(parsed_name, prior_name, details.patient_name)
+
+    # Treatment priority:
+    # 1) Explicit mention in THIS message (regex)
+    # 2) Already-known treatment in state (never let the LLM invent Botox etc.)
+    # 3) LLM value only if it appears in the user message text
+    llm_treatment = (details.treatment or "").strip() or None
+    if llm_treatment and message and llm_treatment.lower() not in message.lower():
+        # Ignore hallucinated treatments (common: Botox on date/time-only turns).
+        llm_treatment = None
+    merged_treatment = _prefer(parsed_treatment, prior_treatment, llm_treatment)
 
     if reset and not new_date:
         merged_date = ""

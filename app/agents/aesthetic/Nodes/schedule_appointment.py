@@ -71,9 +71,12 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
                     f"Confirmed: {treatment} for {patient_name} on "
                     f"{appointment_date} at {appointment_time}."
                 ),
+                "treatment": treatment,
                 "reply_hint": (
-                    "Warmly confirm the booking with treatment, date, and time. "
-                    "Offer to help if they need anything else."
+                    f"Confirm the booking using ONLY this treatment name: "
+                    f"'{treatment}'. Date {appointment_date}, time "
+                    f"{appointment_time}. Do NOT say Botox or any other "
+                    f"treatment. Offer to help if they need anything else."
                 ),
             },
             goto="generate_response",

@@ -89,7 +89,10 @@ Write like a real person texting a client:
 - No mentioning AI, databases, systems, or internal steps
 - Never invent appointment details that are not in the facts
 - Never switch the treatment the user already chose (e.g. do not say Botox
-  if Treatment above is HydraFacial / facial)
+  if Treatment above is HydraFacial / facial / Microneedling)
+- When confirming a booking, copy the treatment name from Hard facts / Treatment
+  field EXACTLY — never substitute another service
+- Never invent prices or currencies; use only what appears in Hard facts
 - If facts say something was booked/cancelled/unavailable, reflect that clearly
 - When confirming time, use the known open time and say am/pm clearly
   (e.g. 7:00 PM, not a different hour)

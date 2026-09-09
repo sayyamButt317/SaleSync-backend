@@ -105,19 +105,28 @@ async def SearchDocumentation(state: AestheticState) -> Command:
         ),
     }
     # Lock the discussed service so "Yeah" continues that booking.
-    if matched:
+    # Prefer the service named in THIS message over a stale state treatment.
+    from app.agents.aesthetic.utils.appointment_parse import extract_treatment
+
+    mentioned = extract_treatment(message)
+    if mentioned:
+        # Resolve to catalog name when possible.
+        mentioned_rows = match_services_for_query(
+            catalog, message=mentioned, treatment=mentioned
+        )
+        update["treatment"] = (
+            str(mentioned_rows[0].get("name") or mentioned).strip()
+            if mentioned_rows
+            else mentioned
+        )
+        update["awaiting_booking_confirm"] = True
+    elif matched:
         chosen = str(matched[0].get("name") or "").strip()
         if chosen:
             update["treatment"] = chosen
             update["awaiting_booking_confirm"] = True
     elif not treatment:
-        parsed = None
-        try:
-            from app.agents.aesthetic.utils.appointment_parse import extract_treatment
-
-            parsed = extract_treatment(message)
-        except Exception:
-            parsed = None
+        parsed = extract_treatment(message)
         if parsed:
             update["treatment"] = parsed
             update["awaiting_booking_confirm"] = True

@@ -77,6 +77,9 @@ _TREATMENT_ALIASES: dict[str, str] = {
     "facial treatment": "HydraFacial",
     "hydra facial": "HydraFacial",
     "hydrafacial": "HydraFacial",
+    "micro needling": "Microneedling",
+    "microneedling": "Microneedling",
+    "chemical peel": "Chemical Peel",
 }
 
 
