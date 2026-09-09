@@ -32,10 +32,12 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
         if missing:
             return Command(
                 update={
-                    "response": (
-                        "I'm missing the following information to schedule your appointment: "
+                    "response": "",
+                    "reply_hint": (
+                        "Naturally ask only for these missing details: "
                         + ", ".join(missing)
-                    )
+                        + ". Keep it warm and short."
+                    ),
                 },
                 goto="generate_response",
             )
@@ -68,10 +70,19 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
                 "company_name": company_name,
                 "appointment": appointment_data,
                 "appointment_status": "scheduled",
+                # Keep last booked slot for cancel/reschedule; clear open
+                # booking fields so the next booking cannot reuse this slot.
+                "current_appointment_date": appointment_date,
+                "current_appointment_time": appointment_time,
+                "new_appointment_date": "",
+                "new_appointment_time": "",
                 "response": (
-                    f"Your {treatment} appointment has been "
-                    f"scheduled for {appointment_date} at "
-                    f"{appointment_time}."
+                    f"Confirmed: {treatment} for {patient_name} on "
+                    f"{appointment_date} at {appointment_time}."
+                ),
+                "reply_hint": (
+                    "Warmly confirm the booking with treatment, date, and time. "
+                    "Offer to help if they need anything else."
                 ),
             },
             goto="generate_response",
@@ -85,9 +96,9 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
                 "appointment": None,
                 "appointment_status": "failed",
                 "error": str(e),
-                "response": (
-                    "Sorry, I couldn't schedule your appointment at the moment. "
-                    "Please try again later."
+                "response": "",
+                "reply_hint": (
+                    "Apologize that scheduling failed and invite them to try again."
                 ),
             },
             goto="generate_response",

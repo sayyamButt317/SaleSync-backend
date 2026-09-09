@@ -13,9 +13,9 @@ async def CheckAppointment(state: AestheticState):
     if not appointment_date or not appointment_time:
         return Command(
             update={
-                "response": (
-                    "I just need your appointment date and appointment time "
-                    "to continue."
+                "response": "",
+                "reply_hint": (
+                    "Ask naturally for the preferred appointment date and time."
                 ),
             },
             goto="generate_response",
@@ -42,8 +42,12 @@ async def CheckAppointment(state: AestheticState):
                     "company_name": company_name,
                     "appointment": appointments[0],
                     "response": (
-                        "Sorry, that appointment slot is already booked. "
-                        "Please choose another date or time."
+                        f"Slot {appointment_date} at {appointment_time} "
+                        "is already booked."
+                    ),
+                    "reply_hint": (
+                        "Apologize briefly — that date/time is taken. "
+                        "Invite them to share another day or time."
                     ),
                 },
                 goto="generate_response",
@@ -63,8 +67,10 @@ async def CheckAppointment(state: AestheticState):
         return Command(
             update={
                 "error": str(e),
-                "response": (
-                    "Sorry, I couldn't check appointment availability right now."
+                "response": "",
+                "reply_hint": (
+                    "Apologize — you couldn't check availability right now. "
+                    "Ask them to try again shortly."
                 ),
             },
             goto="generate_response",

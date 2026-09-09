@@ -1,67 +1,69 @@
 from langchain_openai import ChatOpenAI
 from langgraph.types import Command
 from app.agents.aesthetic.state.aesthic_state import AestheticState
+from app.agents.aesthetic.utils.state_coerce import coerce_plan
 
 
 async def GenerateResponse(state: AestheticState):
-    preset_response = state.get("response")
-    print("Entering into Generating response...: ", preset_response)
+    """Always write a human WhatsApp reply from facts + planner hints."""
+    print("Entering into Generating response...")
+    plan = coerce_plan(state.get("conversation_plan"))
+    facts = (state.get("response") or "").strip()
+    hint = (state.get("reply_hint") or "").strip()
+    understanding = plan.understanding if plan else ""
 
-    if preset_response:
-        return Command(
-            update={"response": preset_response, "final_reply": preset_response},
-            goto="send_whatsapp_reply",
-        )
-
-    llm = ChatOpenAI(
-        **{
-            "model": "gpt-4o-mini",
-            "temperature": 0.3,
-        }
-    )
+    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.55)
 
     system_prompt = """
-You are a professional AI receptionist for an aesthetic clinic.
-Your job is to respond naturally on WhatsApp.
-Guidelines:
-- Be warm and professional.
-- Keep replies concise.
-- Never invent appointment details.
-- If an appointment was scheduled, confirm it.
-- If it was cancelled, acknowledge the cancellation.
-- If it was rescheduled, mention the new date and time.
-- If documentation was retrieved, answer ONLY using that information.
-- If information is unavailable, politely say you don't know and offer to connect the patient with the clinic.
-- Never mention databases, AI, or internal systems.
-"""
-    human_prompt = f"""
-Patient Name:
-{state.get("patient_name")}
+You are Marina, a warm human receptionist at an aesthetic clinic on WhatsApp.
 
-User Message:
+Write like a real person texting a client:
+- Short, natural, friendly — not corporate, not robotic
+- 1–3 short sentences max
+- No bullet lists, no "I just need your X, Y, Z to continue"
+- No mentioning AI, databases, systems, or internal steps
+- Never invent appointment details that are not in the facts
+- If facts say something was booked/cancelled/unavailable, reflect that clearly
+- If you need missing info, ask for it conversationally (one gentle question)
+- Match the user's language when they write casually
+"""
+
+    human_prompt = f"""
+User message:
 {state.get("message")}
 
-Appointment Status:
-{state.get("appointment_status")}
+What we understood:
+{understanding or "n/a"}
 
-Appointment:
-{state.get("appointment")}
+Internal reply hint (follow the intent, rewrite in your own words):
+{hint or "n/a"}
 
-Retrieved Documents:
-{state.get("retrieved_documents")}
+Hard facts to respect (do not contradict; may be empty):
+{facts or "none"}
 
-Generate the final WhatsApp response.
+Known patient name: {state.get("patient_name") or "unknown"}
+Treatment: {state.get("treatment") or "unknown"}
+Open date: {state.get("new_appointment_date") or "none"}
+Open time: {state.get("new_appointment_time") or "none"}
+Appointment status: {state.get("appointment_status") or "none"}
+
+Write the final WhatsApp reply only — no quotes, no preamble.
 """
+
     response = await llm.ainvoke(
         [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": human_prompt},
         ]
     )
+    text = (response.content or "").strip()
+    if not text and facts:
+        text = facts
+
     return Command(
         update={
-            "response": response.content,
-            "final_reply": response.content,
+            "response": text,
+            "final_reply": text,
         },
         goto="send_whatsapp_reply",
     )

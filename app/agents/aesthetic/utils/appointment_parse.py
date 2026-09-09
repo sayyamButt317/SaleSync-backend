@@ -33,17 +33,6 @@ _TREATMENT_PATTERN = re.compile(
 
 _NAME_LINE = re.compile(r"^[A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF .'-]{1,40}$")
 
-_BOOKING_KEYWORDS = (
-    "appointment",
-    "book",
-    "booking",
-    "schedule",
-    "reschedule",
-    "treatment",
-    "date",
-    "time",
-)
-
 
 def normalize_date(value: str | None) -> str | None:
     """Return YYYY-MM-DD or None."""
@@ -133,12 +122,9 @@ def extract_patient_name(message: str | None) -> str | None:
         return None
     lines = [ln.strip() for ln in message.replace(",", "\n").splitlines() if ln.strip()]
     for line in lines:
-        lower = line.lower()
         if normalize_date(line) or normalize_time(line):
             continue
         if extract_treatment(line):
-            continue
-        if any(k in lower for k in ("appointment", "treatment", "date", "time", "book")):
             continue
         if _NAME_LINE.match(line) and len(line.split()) <= 4:
             return line.strip()
@@ -152,23 +138,8 @@ def has_date_or_time(message: str | None) -> bool:
     return bool(normalize_date(text) or normalize_time(text))
 
 
-def looks_like_slot_message(message: str | None) -> bool:
-    """True when the message is mostly providing booking details."""
-    text = (message or "").strip()
-    if not text:
-        return False
-    if has_date_or_time(text):
-        return True
-    if extract_treatment(text) and len(text.split()) <= 6:
-        return True
-    if extract_patient_name(text) and len(text.split()) <= 4:
-        return True
-    lower = text.lower()
-    return any(k in lower for k in _BOOKING_KEYWORDS)
-
-
 def booking_in_progress(state: Mapping[str, Any]) -> bool:
-    """True when we already collected partial booking slots this thread."""
+    """True when open booking slots are partially filled this thread."""
     return any(
         state.get(key)
         for key in (
@@ -176,7 +147,28 @@ def booking_in_progress(state: Mapping[str, Any]) -> bool:
             "treatment",
             "new_appointment_date",
             "new_appointment_time",
-            "current_appointment_date",
-            "current_appointment_time",
         )
     )
+
+
+def clear_open_booking_slots(
+    *,
+    clear_patient: bool = False,
+    clear_treatment: bool = False,
+) -> dict[str, Any]:
+    """State patch that drops open booking fields so a new booking can start.
+
+    Uses empty strings (not None) so LangGraph/Redis checkpoint overwrites
+    previously stored values instead of leaving them untouched.
+    """
+    update: dict[str, Any] = {
+        "new_appointment_date": "",
+        "new_appointment_time": "",
+        "appointment": None,
+        "appointment_status": "",
+    }
+    if clear_patient:
+        update["patient_name"] = ""
+    if clear_treatment:
+        update["treatment"] = ""
+    return update

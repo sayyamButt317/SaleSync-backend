@@ -3,7 +3,7 @@ from langgraph.types import Command
 
 from app.agents.aesthetic.state.aesthic_state import AestheticState, Intent
 from app.agents.aesthetic.utils.appointment_parse import booking_in_progress
-from app.agents.aesthetic.utils.state_coerce import coerce_classification
+from app.agents.aesthetic.utils.state_coerce import coerce_classification, coerce_plan
 
 NextNode = Literal[
     "schedule_appointment",
@@ -38,15 +38,16 @@ def IntentForCollectingAppointmentDetails(state: AestheticState) -> Intent:
         return Intent.OTHER
 
     intent = classification.intent
+    plan = coerce_plan(state.get("conversation_plan"))
 
-    # Treatment questions that also include booking slots → booking flow.
     if intent == Intent.TREATMENT and (
         state.get("new_appointment_date") or state.get("new_appointment_time")
     ):
         return Intent.BOOKING
 
-    # Keep collecting if slots are partially filled.
-    if intent == Intent.OTHER and booking_in_progress(state):
+    if intent == Intent.OTHER and (
+        (plan and plan.is_continuing_booking) or booking_in_progress(state)
+    ):
         return Intent.BOOKING
 
     return intent
@@ -106,11 +107,27 @@ async def CollectAppointmentDetails(state: AestheticState) -> Command:
     )
 
     if missing:
+        plan = coerce_plan(state.get("conversation_plan"))
+        understanding = plan.understanding if plan else ""
         return Command(
             update={
-                "response": (
-                    "I just need your " + ", ".join(missing) + " to continue."
-                )
+                "response": "",
+                "reply_hint": (
+                    f"User context: {understanding}. "
+                    f"Naturally ask only for these missing details: "
+                    f"{', '.join(missing)}. "
+                    "Keep it short, warm, and WhatsApp-friendly — "
+                    "do not sound like a form."
+                ),
+            },
+            goto="generate_response",
+        )
+
+    if intent == Intent.OTHER:
+        return Command(
+            update={
+                "response": "",
+                "reply_hint": "Help the user warmly based on their last message.",
             },
             goto="generate_response",
         )
