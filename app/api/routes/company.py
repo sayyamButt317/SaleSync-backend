@@ -1,7 +1,5 @@
 from typing import Annotated
-
 from fastapi import APIRouter, Depends, Query
-
 from app.Model.auth_model import AuthUser
 from app.api.controller.company import (
     delete_conversation_by_thread_id,

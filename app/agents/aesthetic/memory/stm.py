@@ -1,19 +1,12 @@
-"""Short-term memory (STM) for the aesthetic agent.
-
-Uses LangGraph's Redis checkpointer so booking slots and conversation
-state survive across WhatsApp turns within the same thread.
-"""
-
 from __future__ import annotations
-
 from typing import Any
-
 from langgraph.graph.state import CompiledStateGraph
 from app.agents.aesthetic.graph.aesthetic_graph import aesthetic_graph
 
 
 STM_NAMESPACE = "aesthetic"
 STM_TTL_SECONDS = 86400  # 24h rolling window
+STM_TTL_MINUTES = max(1, STM_TTL_SECONDS // 60)  # 1440 = 24h
 
 
 def stm_thread_id(thread_id: str | None) -> str | None:
