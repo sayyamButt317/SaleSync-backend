@@ -1,6 +1,5 @@
 from typing_extensions import Final, Literal
 from langgraph.types import Command
-
 from app.agents.aesthetic.state.aesthic_state import AestheticState, Intent
 from app.agents.aesthetic.utils.appointment_parse import booking_in_progress
 from app.agents.aesthetic.utils.state_coerce import coerce_classification, coerce_plan

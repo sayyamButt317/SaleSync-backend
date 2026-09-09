@@ -5,6 +5,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.company import router as company_router
 from app.api.routes.google_business import router as google_business_router
 from app.api.routes.meta import router as meta_router
+from app.api.routes.websocket import router as websocket_router
 
 api_router = APIRouter()
 
@@ -18,3 +19,4 @@ api_router.include_router(
     prefix="/api/google/business",
     tags=["Google Business"],
 )
+api_router.include_router(websocket_router, prefix="/api/ws", tags=["WebSocket"])

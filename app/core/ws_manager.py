@@ -1,7 +1,5 @@
 from __future__ import annotations
-
 import asyncio
-import json
 from typing import Dict, Set
 from fastapi import WebSocket
 
@@ -58,7 +56,6 @@ class WebSocketManager:
     # SEND TO SINGLE USER
     # =========================
     async def SendToUser(self, user_id: str, payload: dict) -> int:
-        serialized_payload = json.dumps(payload)
         async with self._lock:
             sockets = list(self._user_connections.get(user_id, set()))
         print("\n" + "=" * 80)
@@ -68,13 +65,17 @@ class WebSocketManager:
         print(f"Type              : {payload.get('type')}")
         print("=" * 80)
         delivered = 0
+        dead: list[WebSocket] = []
         for ws in sockets:
             try:
-                await ws.send_json(serialized_payload)
+                await ws.send_json(payload)
                 delivered += 1
                 print("✅ Delivered to socket")
             except Exception as e:
                 print(f"❌ WS send failed: {e}")
+                dead.append(ws)
+        for ws in dead:
+            await self.disconnect(ws)
         print(f"📊 Total delivered: {delivered}")
         print("=" * 80 + "\n")
         return delivered
@@ -83,7 +84,6 @@ class WebSocketManager:
     # BROADCAST BY ROLE (IMPORTANT)
     # =========================
     async def BroadcastRole(self, role: str, payload: dict) -> int:
-        serialized_payload = json.dumps(payload)
         async with self._lock:
             sockets = list(self._role_connections.get(role, set()))
         print("\n" + "=" * 80)
@@ -93,13 +93,17 @@ class WebSocketManager:
         print(f"Type              : {payload.get('type')}")
         print("=" * 80)
         delivered = 0
+        dead: list[WebSocket] = []
         for ws in sockets:
             try:
-                await ws.send_json(serialized_payload)
+                await ws.send_json(payload)
                 delivered += 1
                 print("✅ Delivered to role socket")
             except Exception as e:
                 print(f"❌ WS send failed: {e}")
+                dead.append(ws)
+        for ws in dead:
+            await self.disconnect(ws)
 
         print(f"📊 Total delivered: {delivered}")
         print("=" * 80 + "\n")
@@ -111,7 +115,7 @@ class WebSocketManager:
     async def BroadcastEvent(self, event_type: str, payload: dict) -> int:
         message = {
             "type": event_type,
-            "payload": json.dumps(payload),
+            "payload": payload,
         }
 
         async with self._lock:
@@ -124,6 +128,7 @@ class WebSocketManager:
         print("=" * 80)
 
         delivered = 0
+        dead: list[WebSocket] = []
 
         for ws in sockets:
             try:
@@ -132,12 +137,15 @@ class WebSocketManager:
                 print("✅ Delivered to global socket")
             except Exception as e:
                 print(f"❌ WS send failed: {e}")
+                dead.append(ws)
+
+        for ws in dead:
+            await self.disconnect(ws)
 
         print(f"📊 Total delivered: {delivered}")
         print("=" * 80 + "\n")
 
         return delivered
-
     # =========================
     # DEBUG
     # =========================

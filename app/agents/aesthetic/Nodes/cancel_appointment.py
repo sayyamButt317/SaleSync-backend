@@ -18,17 +18,14 @@ async def CancelAppointment(state: AestheticState) -> Command:
         patient_name = state.get("patient_name")
         current_appointment_date = state.get("current_appointment_date")
         current_appointment_time = state.get("current_appointment_time")
-
         required_fields = {
             "phone number": phone_number,
             "appointment date": current_appointment_date,
             "appointment time": current_appointment_time,
         }
-
         missing = [
             key for key, value in required_fields.items() if not value
         ]
-
         if missing:
             return Command(
                 update={
@@ -39,7 +36,6 @@ async def CancelAppointment(state: AestheticState) -> Command:
                 },
                 goto="generate_response",
             )
-
         assert phone_number
         assert current_appointment_date and current_appointment_time
         supabase = get_supabase()
@@ -53,14 +49,11 @@ async def CancelAppointment(state: AestheticState) -> Command:
         )
         if patient_name:
             query = query.eq("customer_name", patient_name)
-
         result = query.execute()
-
         appointments = cast(
             list[AppointmentState],
             result.data or [],
         )
-
         if not appointments:
             return Command(
                 update={

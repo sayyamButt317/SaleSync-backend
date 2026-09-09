@@ -1,5 +1,4 @@
 from langgraph.types import Command
-
 from app.agents.aesthetic.Nodes.schedule_appointment import _company_name
 from app.agents.aesthetic.state.aesthic_state import AestheticState
 from app.config.credentials_config import config
@@ -33,9 +32,7 @@ async def CheckAppointment(state: AestheticState):
             .neq("status", "cancelled")
             .execute()
         )
-
         appointments = result.data or []
-
         if appointments:
             return Command(
                 update={
@@ -63,7 +60,6 @@ async def CheckAppointment(state: AestheticState):
 
     except Exception as e:
         print(f"Error checking appointment: {e}")
-
         return Command(
             update={
                 "error": str(e),
