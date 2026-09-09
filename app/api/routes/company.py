@@ -1,12 +1,11 @@
 from typing import Annotated
-
 from fastapi import APIRouter, Depends, Query
-
 from app.Model.auth_model import AuthUser
 from app.api.controller.company import (
     delete_conversation_by_thread_id,
     delete_message_by_id,
     get_conversation_by_thread_id,
+    list_bookings_by_company_id,
     list_conversations,
 )
 from app.service.auth.auth import get_current_user
@@ -50,3 +49,19 @@ async def delete_message(
     return await delete_message_by_id(message_id)
 
 
+@router.get("/bookings/{company_id}")
+async def get_company_bookings(
+    company_id: str,
+    _current_user: Annotated[AuthUser, Depends(get_current_user)],
+    status: str | None = Query(
+        default=None,
+        description="Optional filter, e.g. scheduled or cancelled",
+    ),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    """Get all appointments/bookings for a company UUID."""
+    return await list_bookings_by_company_id(
+        company_id,
+        status_filter=status,
+        limit=limit,
+    )

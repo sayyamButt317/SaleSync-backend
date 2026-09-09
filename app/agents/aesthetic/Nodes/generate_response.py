@@ -1,7 +1,33 @@
+from typing import Any
+
 from langchain_openai import ChatOpenAI
 from langgraph.types import Command
+
 from app.agents.aesthetic.state.aesthic_state import AestheticState
 from app.agents.aesthetic.utils.state_coerce import coerce_plan
+
+
+def _content_to_text(content: Any) -> str:
+    """Normalize LLM message content (str or content blocks) to plain text."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict):
+                text = block.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+            else:
+                text = getattr(block, "text", None)
+                if isinstance(text, str):
+                    parts.append(text)
+        return "\n".join(parts).strip()
+    return str(content).strip()
 
 
 async def GenerateResponse(state: AestheticState):
@@ -56,7 +82,7 @@ Write the final WhatsApp reply only — no quotes, no preamble.
             {"role": "user", "content": human_prompt},
         ]
     )
-    text = (response.content or "").strip()
+    text = _content_to_text(response.content)
     if not text and facts:
         text = facts
 
