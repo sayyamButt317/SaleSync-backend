@@ -36,9 +36,50 @@ async def GenerateResponse(state: AestheticState):
     hint = (state.get("reply_hint") or "").strip()
     understanding = plan.understanding if plan else ""
 
+    history = state.get("conversation_history") or []
+    prior_ai_turns = 0
+    if isinstance(history, list):
+        prior_ai_turns = sum(
+            1
+            for turn in history
+            if isinstance(turn, dict)
+            and str(turn.get("sender") or "").upper() in {"AI", "HUMAN"}
+        )
+    is_follow_up = prior_ai_turns > 0 or bool(
+        state.get("treatment")
+        or state.get("new_appointment_date")
+        or state.get("awaiting_booking_confirm")
+    )
+
+    recent_lines: list[str] = []
+    if isinstance(history, list):
+        for turn in history[-4:]:
+            if not isinstance(turn, dict):
+                continue
+            sender = str(turn.get("sender") or "?").strip().upper()
+            message = str(turn.get("message") or "").strip()
+            if message:
+                recent_lines.append(f"{sender}: {message}")
+    recent_chat = "\n".join(recent_lines) if recent_lines else "none"
+
     llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.55)
 
-    system_prompt = """
+    greeting_rule = (
+        """
+- This is a FOLLOW-UP turn in an ongoing chat.
+- Do NOT start with Hi/Hey/Hello and do NOT use the patient's name.
+- Jump straight into the answer (e.g. "Got it — …", "For acne scars we …").
+- Never re-introduce yourself or re-greet them.
+"""
+        if is_follow_up
+        else """
+- This may be the first reply. A short greeting is OK once.
+- Use the patient's name at most once in this first reply, then never again.
+- Prefer "Hey!" or dive into the answer — don't over-use the name.
+"""
+    )
+
+    system_prompt = f"""
 You are Marina, a warm human receptionist at an aesthetic clinic on WhatsApp.
 
 Write like a real person texting a client:
@@ -54,9 +95,13 @@ Write like a real person texting a client:
   (e.g. 7:00 PM, not a different hour)
 - If you need missing info, ask for it conversationally (one gentle question)
 - Match the user's language when they write casually
+{greeting_rule}
 """
 
     human_prompt = f"""
+Recent chat (do not repeat greetings already used):
+{recent_chat}
+
 User message:
 {state.get("message")}
 
@@ -69,7 +114,8 @@ Internal reply hint (follow the intent, rewrite in your own words):
 Hard facts to respect (do not contradict; may be empty):
 {facts or "none"}
 
-Known patient name: {state.get("patient_name") or "unknown"}
+Known patient name (do not keep saying it): {state.get("patient_name") or "unknown"}
+Turn type: {"follow-up — no Hi/Hey + name" if is_follow_up else "first reply — greet at most once"}
 Treatment: {state.get("treatment") or "unknown"}
 Open date: {state.get("new_appointment_date") or "none"}
 Open time: {state.get("new_appointment_time") or "none"}
