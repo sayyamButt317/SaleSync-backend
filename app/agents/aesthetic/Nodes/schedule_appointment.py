@@ -17,8 +17,6 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
         treatment = state.get("treatment")
         appointment_date = state.get("new_appointment_date")
         appointment_time = state.get("new_appointment_time")
-
-        # company_name is system-owned — never ask the user for it.
         required_fields = {
             "patient name": patient_name,
             "phone number": phone_number,
@@ -43,7 +41,6 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
 
         assert patient_name and phone_number
         assert treatment and appointment_date and appointment_time
-
         supabase = get_supabase()
         appointment = {
             "companyname": company_name,
@@ -60,16 +57,12 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
             .insert(appointment)
             .execute()
         )
-
         appointment_data = result.data[0] if result.data else None
-
         return Command(
             update={
                 "company_name": company_name,
                 "appointment": appointment_data,
                 "appointment_status": "scheduled",
-                # Keep last booked slot for cancel/reschedule; clear open
-                # booking fields so the next booking cannot reuse this slot.
                 "current_appointment_date": appointment_date,
                 "current_appointment_time": appointment_time,
                 "new_appointment_date": "",
@@ -88,7 +81,6 @@ async def ScheduleAppointment(state: AestheticState) -> Command:
 
     except Exception as e:
         print(f"Schedule appointment error: {e}")
-
         return Command(
             update={
                 "appointment": None,
