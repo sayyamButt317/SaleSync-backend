@@ -1,7 +1,5 @@
 from typing import Any
-
 from fastapi import HTTPException, status
-
 from app.config.credentials_config import config
 from app.core.exception import InternalServerErrorException
 from app.db.connection import get_supabase
@@ -19,7 +17,11 @@ def _first_row(data: list[Any] | None) -> dict[str, Any] | None:
 
 
 async def list_conversations(limit: int = 100) -> list[dict[str, Any]]:
-    """Return one summary row per conversation thread (newest activity first)."""
+    """Return one summary row per conversation thread (newest activity first).
+
+    username is the customer/WhatsApp profile name (from USER messages),
+    not the AI sender name from the latest reply.
+    """
     try:
         supabase = get_supabase()
         result = (
@@ -28,32 +30,60 @@ async def list_conversations(limit: int = 100) -> list[dict[str, Any]]:
                 "id, thread_id, username, sender, message, timestamp, conversation_mode"
             )
             .order("timestamp", desc=True)
-            .limit(max(limit * 20, 200))
+            .limit(max(limit * 40, 400))
             .execute()
         )
         rows = _as_dict_rows(result.data)
 
-        conversations: list[dict[str, Any]] = []
-        seen: set[str] = set()
+        conversations: dict[str, dict[str, Any]] = {}
         for row in rows:
             thread_id = str(row.get("thread_id") or "").strip()
-            if not thread_id or thread_id in seen:
+            if not thread_id:
                 continue
-            seen.add(thread_id)
-            conversations.append(
-                {
+
+            sender = str(row.get("sender") or "").strip().upper()
+            name = str(row.get("username") or "").strip()
+            is_customer_name = bool(
+                name
+                and sender == "USER"
+                and name.lower()
+                not in {"ai aesthetic", "whatsapp user", "user", "ai"}
+            )
+
+            if thread_id not in conversations:
+                conversations[thread_id] = {
                     "thread_id": thread_id,
-                    "username": row.get("username"),
+                    "username": name if is_customer_name else None,
                     "last_sender": row.get("sender"),
                     "last_message": row.get("message"),
                     "last_timestamp": row.get("timestamp"),
                     "conversation_mode": row.get("conversation_mode"),
                 }
-            )
-            if len(conversations) >= limit:
+            elif is_customer_name and not conversations[thread_id].get("username"):
+                conversations[thread_id]["username"] = name
+
+            if len(conversations) >= limit and all(
+                item.get("username") for item in conversations.values()
+            ):
                 break
 
-        return conversations
+        # Fill any still-missing names with a non-AI username from the same window.
+        for row in rows:
+            thread_id = str(row.get("thread_id") or "").strip()
+            if thread_id not in conversations:
+                continue
+            if conversations[thread_id].get("username"):
+                continue
+            name = str(row.get("username") or "").strip()
+            sender = str(row.get("sender") or "").strip().upper()
+            if (
+                name
+                and sender != "AI"
+                and name.lower() not in {"ai aesthetic", "whatsapp user", "user", "ai"}
+            ):
+                conversations[thread_id]["username"] = name
+
+        return list(conversations.values())[:limit]
     except Exception as e:
         print(f"[list_conversations] Error: {e}")
         raise InternalServerErrorException(
@@ -90,9 +120,22 @@ async def get_conversation_by_thread_id(thread_id: str) -> dict[str, Any]:
             )
 
         latest = messages[-1]
+        customer_name = None
+        for row in reversed(messages):
+            sender = str(row.get("sender") or "").strip().upper()
+            name = str(row.get("username") or "").strip()
+            if (
+                sender == "USER"
+                and name
+                and name.lower()
+                not in {"ai aesthetic", "whatsapp user", "user", "ai"}
+            ):
+                customer_name = name
+                break
+
         return {
             "thread_id": thread_id,
-            "username": latest.get("username"),
+            "username": customer_name or latest.get("username"),
             "message_count": len(messages),
             "messages": messages,
         }
