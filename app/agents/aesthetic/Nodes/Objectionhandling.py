@@ -261,7 +261,7 @@ async def HandleObjection(state: AestheticState) -> Command:
             "retrieved_documents": alternatives or catalog[:10],
             "response": "\n".join(facts),
             "reply_hint": hint,
-            "treatment": related or treatment,
+            "treatment": treatment or related,
         },
         goto="generate_response",
     )

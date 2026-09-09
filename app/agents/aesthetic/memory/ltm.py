@@ -105,9 +105,8 @@ async def load_long_term_context(
             customer = appointment.get("customer_name")
             if customer:
                 context.setdefault("patient_name", str(customer))
-            service = appointment.get("service")
-            if service:
-                context.setdefault("treatment", str(service))
+            # Do NOT seed treatment from a prior appointment — that caused
+            # HydraFacial threads to suddenly flip to Botox on rebook.
             # Surface last booked slot as "current" for cancel/reschedule flows.
             if appointment.get("appointment_date"):
                 context.setdefault(

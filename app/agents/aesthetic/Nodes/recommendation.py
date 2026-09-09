@@ -280,9 +280,16 @@ async def RecommendTreatment(state: AestheticState) -> Command:
     primary = str(recommended_rows[0].get("name") or "").strip()
     update: dict[str, Any] = {
         "retrieved_documents": recommended_rows,
-        "treatment": primary or treatment,
         "response": "\n".join(facts_parts),
     }
+    # Only seed treatment when the user has not already chosen one.
+    existing_treatment = str(treatment or "").strip()
+    if primary and not existing_treatment:
+        update["treatment"] = primary
+        update["awaiting_booking_confirm"] = True
+    elif existing_treatment:
+        update["treatment"] = existing_treatment
+        update["awaiting_booking_confirm"] = True
 
     if not include_prices and not include_availability:
         update["reply_hint"] = (

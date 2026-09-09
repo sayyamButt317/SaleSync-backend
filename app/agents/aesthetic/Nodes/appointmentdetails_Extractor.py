@@ -34,12 +34,17 @@ Already known:
 
 Extract ONLY values clearly present in the latest message.
 Never invent missing values — use null.
-If reset_open_booking is true, do NOT copy previous open date/time/name/treatment
+If reset_open_booking is true, do NOT copy previous open DATE/TIME
 unless the user explicitly gives new values in this message.
+KEEP the known treatment and patient name unless the user clearly
+names a different treatment or person. Never invent Botox or any
+other treatment that the user did not mention.
 
 Date/time examples:
 - 9/9/2026, 09-09-2026, 2026-09-09 → YYYY-MM-DD
 - 7pm, 7:00pm, 19:00 → HH:MM 24-hour
+- If the user writes "7:00" without am/pm and a prior time was evening,
+  keep PM (19:00). Do not default bare evening hours to AM.
 
 BOOKING / CONSULTATION → patient_name, phone_number, treatment,
   new_appointment_date, new_appointment_time
@@ -86,19 +91,37 @@ def _merge_details(
     details: AppointmentDetails,
     message: str,
 ) -> dict[str, str | None]:
-    parsed_date, parsed_time = extract_date_time_from_text(message)
+    plan = coerce_plan(state.get("conversation_plan"))
+    reset = bool(plan and plan.reset_open_booking)
+    clear_treatment = bool(plan and plan.clear_treatment)
+    clear_name = bool(plan and plan.clear_patient_name)
+
+    # Always allow meridiem inheritance from last preferred time, even on reset.
+    prior_time_hint = state.get("new_appointment_time") or state.get(
+        "preferred_appointment_time"
+    )
+
+    parsed_date, parsed_time = extract_date_time_from_text(
+        message, prior_time=prior_time_hint
+    )
     parsed_treatment = extract_treatment(message)
     parsed_name = extract_patient_name(message)
 
     new_date = normalize_date(details.new_appointment_date) or parsed_date
-    new_time = normalize_time(details.new_appointment_time) or parsed_time
+    new_time = normalize_time(
+        details.new_appointment_time,
+        prior_time=prior_time_hint,
+        source_text=message,
+    ) or parsed_time
     cur_date = normalize_date(details.current_appointment_date)
-    cur_time = normalize_time(details.current_appointment_time)
+    cur_time = normalize_time(
+        details.current_appointment_time,
+        prior_time=prior_time_hint,
+        source_text=message,
+    )
 
     intent = classification_intent(state.get("classification"))
     booking_like = bool(intent and intent.value in {"booking", "consultation"})
-    plan = coerce_plan(state.get("conversation_plan"))
-    reset = bool(plan and plan.reset_open_booking)
 
     if booking_like and not new_date and cur_date and not state.get(
         "current_appointment_date"
@@ -109,10 +132,27 @@ def _merge_details(
     ):
         new_time, cur_time = cur_time, None
 
+    # On reset: drop prior open date/time so a new slot can be chosen,
+    # but KEEP treatment/name unless the planner explicitly cleared them.
     prior_date = None if reset else state.get("new_appointment_date")
     prior_time = None if reset else state.get("new_appointment_time")
-    prior_name = None if reset else state.get("patient_name")
-    prior_treatment = None if reset else state.get("treatment")
+    prior_name = (
+        None
+        if (reset and clear_name)
+        else state.get("patient_name")
+    )
+    prior_treatment = (
+        None
+        if (reset and clear_treatment)
+        else state.get("treatment")
+    )
+
+    # Date-only "another day": keep preferred evening time if still known.
+    if reset and new_date and not new_time:
+        prior_time = (
+            state.get("preferred_appointment_time")
+            or state.get("new_appointment_time")
+        )
 
     merged_date = _prefer(new_date, prior_date)
     merged_time = _prefer(new_time, prior_time)
@@ -121,11 +161,11 @@ def _merge_details(
 
     if reset and not new_date:
         merged_date = ""
-    if reset and not new_time:
+    if reset and not new_time and not prior_time:
         merged_time = ""
-    if reset and not merged_name:
+    if reset and clear_name and not merged_name:
         merged_name = ""
-    if reset and not merged_treatment:
+    if reset and clear_treatment and not merged_treatment:
         merged_treatment = ""
 
     return {

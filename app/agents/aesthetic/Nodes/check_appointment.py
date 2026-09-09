@@ -34,17 +34,26 @@ async def CheckAppointment(state: AestheticState):
         )
         appointments = result.data or []
         if appointments:
+            taken_time = appointment_time
             return Command(
                 update={
                     "company_name": company_name,
                     "appointment": appointments[0],
+                    "appointment_status": "slot_unavailable",
+                    # Keep preferred time-of-day for the next attempt.
+                    "preferred_appointment_time": taken_time,
+                    # Force a new slot choice; keep name + treatment.
+                    "new_appointment_date": "",
+                    "new_appointment_time": "",
                     "response": (
                         f"Slot {appointment_date} at {appointment_time} "
                         "is already booked."
                     ),
                     "reply_hint": (
                         "Apologize briefly — that date/time is taken. "
-                        "Invite them to share another day or time."
+                        "Invite them to share another day or time. "
+                        "Do NOT change or re-ask the treatment they already chose "
+                        f"({state.get('treatment') or 'their treatment'})."
                     ),
                 },
                 goto="generate_response",

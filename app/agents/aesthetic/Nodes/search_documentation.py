@@ -94,16 +94,35 @@ async def SearchDocumentation(state: AestheticState) -> Command:
         f"Clinic services for {company_name}:\n"
         + "\n".join(f"- {line}" for line in lines)
     )
+    update: dict = {
+        "retrieved_documents": use_rows,
+        "response": facts,
+        "reply_hint": (
+            "Answer using ONLY the service facts above. Be warm and short. "
+            "If they asked for a price, state it clearly. Offer to book "
+            "an appointment for a service they seem interested in. "
+            "Never invent prices or services."
+        ),
+    }
+    # Lock the discussed service so "Yeah" continues that booking.
+    if matched:
+        chosen = str(matched[0].get("name") or "").strip()
+        if chosen:
+            update["treatment"] = chosen
+            update["awaiting_booking_confirm"] = True
+    elif not treatment:
+        parsed = None
+        try:
+            from app.agents.aesthetic.utils.appointment_parse import extract_treatment
+
+            parsed = extract_treatment(message)
+        except Exception:
+            parsed = None
+        if parsed:
+            update["treatment"] = parsed
+            update["awaiting_booking_confirm"] = True
+
     return Command(
-        update={
-            "retrieved_documents": use_rows,
-            "response": facts,
-            "reply_hint": (
-                "Answer using ONLY the service facts above. Be warm and short. "
-                "If they asked for a price, state it clearly. Offer to book "
-                "an appointment for a service they seem interested in. "
-                "Never invent prices or services."
-            ),
-        },
+        update=update,
         goto="generate_response",
     )

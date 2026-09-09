@@ -186,6 +186,8 @@ class AestheticState(TypedDict, total=False):
     current_appointment_time: str | None
     new_appointment_date: str | None
     new_appointment_time: str | None
+    preferred_appointment_time: str | None
+    awaiting_booking_confirm: bool
     appointment: dict | None
     appointment_status: str | None
     retrieved_documents: list

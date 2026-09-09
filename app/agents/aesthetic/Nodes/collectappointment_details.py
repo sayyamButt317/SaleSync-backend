@@ -55,6 +55,12 @@ def IntentForCollectingAppointmentDetails(state: AestheticState) -> Intent:
     ):
         return Intent.BOOKING
 
+    if intent in {Intent.TREATMENT, Intent.PRICING, Intent.INFO} and (
+        state.get("awaiting_booking_confirm")
+        or (plan and plan.is_continuing_booking)
+    ):
+        return Intent.BOOKING
+
     return intent
 
 

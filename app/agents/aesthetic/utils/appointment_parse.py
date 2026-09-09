@@ -65,8 +65,39 @@ def normalize_date(value: str | None) -> str | None:
     return None
 
 
-def normalize_time(value: str | None) -> str | None:
-    """Return HH:MM (24-hour) or None."""
+_AFFIRMATION = re.compile(
+    r"^\s*(yeah|yes|yep|yup|yea|sure|ok|okay|alright|all right|"
+    r"please|go ahead|book it|sounds good|that works|perfect|"
+    r"haan|han|ji)\s*[!.]*\s*$",
+    re.IGNORECASE,
+)
+
+_TREATMENT_ALIASES: dict[str, str] = {
+    "facial": "HydraFacial",
+    "facial treatment": "HydraFacial",
+    "hydra facial": "HydraFacial",
+    "hydrafacial": "HydraFacial",
+}
+
+
+def _has_explicit_meridiem(text: str) -> bool:
+    return bool(
+        re.search(r"\b(a\.?m\.?|p\.?m\.?)\b", text or "", re.IGNORECASE)
+    )
+
+
+def normalize_time(
+    value: str | None,
+    *,
+    prior_time: str | None = None,
+    source_text: str | None = None,
+) -> str | None:
+    """Return HH:MM (24-hour) or None.
+
+    Bare times without am/pm inherit meridiem from prior_time when the
+    clock face matches (e.g. prior 19:00 + "7:00" → 19:00). Otherwise
+    clinic-style default: hours 1–7 without meridiem → PM.
+    """
     if not value:
         return None
     text = value.strip()
@@ -74,9 +105,17 @@ def normalize_time(value: str | None) -> str | None:
         return None
 
     try:
-        return datetime.strptime(text, "%H:%M").time().strftime("%H:%M")
+        parsed = datetime.strptime(text, "%H:%M").time().strftime("%H:%M")
+        # Already-normalized HH:MM from state — trust it.
+        if re.fullmatch(r"\d{2}:\d{2}", text):
+            return inherit_meridiem(
+                parsed,
+                prior_time=prior_time,
+                source_text=source_text or text,
+                already_normalized=True,
+            )
     except ValueError:
-        pass
+        parsed = None
 
     for pattern in _TIME_PATTERNS:
         match = pattern.search(text)
@@ -95,25 +134,94 @@ def normalize_time(value: str | None) -> str | None:
                 return time(hour, minute).strftime("%H:%M")
             hour = int(groups[0])
             minute = int(groups[1])
-            return time(hour, minute).strftime("%H:%M")
+            bare = time(hour, minute).strftime("%H:%M")
+            return inherit_meridiem(
+                bare,
+                prior_time=prior_time,
+                source_text=source_text or text,
+                already_normalized=False,
+            )
         except ValueError:
             continue
-    return None
+    return parsed
 
 
-def extract_date_time_from_text(message: str) -> tuple[str | None, str | None]:
+def inherit_meridiem(
+    candidate: str | None,
+    *,
+    prior_time: str | None = None,
+    source_text: str | None = None,
+    already_normalized: bool = False,
+) -> str | None:
+    """Adjust bare AM-looking times using prior PM context or clinic default."""
+    if not candidate:
+        return None
+    if source_text and _has_explicit_meridiem(source_text):
+        return candidate
+
+    try:
+        hour, minute = map(int, candidate.split(":"))
+    except ValueError:
+        return candidate
+
+    # Normalized state values (HH:MM) with hour >= 12 are already PM.
+    if already_normalized and hour >= 12:
+        return candidate
+
+    if prior_time:
+        try:
+            prior_h, prior_m = map(int, str(prior_time).split(":"))
+            same_face = (hour % 12) == (prior_h % 12) and minute == prior_m
+            if same_face and prior_h >= 12 and hour < 12:
+                return time(hour + 12, minute).strftime("%H:%M")
+            if same_face:
+                return f"{prior_h:02d}:{prior_m:02d}"
+        except ValueError:
+            pass
+
+    # Bare 1–7 o'clock without am/pm → assume evening (clinic hours).
+    # Also applies when the LLM returned HH:MM for a bare user time.
+    if 1 <= hour <= 7 and (
+        not already_normalized
+        or (source_text and not _has_explicit_meridiem(source_text))
+    ):
+        return time(hour + 12, minute).strftime("%H:%M")
+    return candidate
+
+
+def extract_date_time_from_text(
+    message: str,
+    *,
+    prior_time: str | None = None,
+) -> tuple[str | None, str | None]:
     """Pull the first date and time found anywhere in the message."""
-    return normalize_date(message), normalize_time(message)
+    return normalize_date(message), normalize_time(
+        message, prior_time=prior_time, source_text=message
+    )
 
 
 def extract_treatment(message: str | None) -> str | None:
     if not message:
         return None
+    lowered = message.lower()
+    for alias, canonical in _TREATMENT_ALIASES.items():
+        if re.search(rf"\b{re.escape(alias)}\b", lowered):
+            return canonical
     match = _TREATMENT_PATTERN.search(message)
     if not match:
         return None
     raw = re.sub(r"\s+", " ", match.group(1)).strip()
-    return raw.title() if raw.lower() != "prp" else "PRP"
+    key = raw.lower()
+    if key in _TREATMENT_ALIASES:
+        return _TREATMENT_ALIASES[key]
+    return raw.title() if key != "prp" else "PRP"
+
+
+def is_short_affirmation(message: str | None) -> bool:
+    text = (message or "").strip()
+    if not text or len(text) > 40:
+        return False
+    return bool(_AFFIRMATION.match(text))
 
 
 def extract_patient_name(message: str | None) -> str | None:
