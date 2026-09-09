@@ -15,6 +15,10 @@ from app.agents.aesthetic.utils.appointment_parse import (
     normalize_date,
     normalize_time,
 )
+from app.agents.aesthetic.utils.state_coerce import (
+    classification_intent,
+    coerce_classification,
+)
 
 PROMPT = ChatPromptTemplate.from_messages(
     [
@@ -97,10 +101,8 @@ def _merge_details(
     cur_date = normalize_date(details.current_appointment_date)
     cur_time = normalize_time(details.current_appointment_time)
 
-    intent = state.get("classification")
-    booking_like = bool(
-        intent and intent.intent.value in {"booking", "consultation"}
-    )
+    intent = classification_intent(state.get("classification"))
+    booking_like = bool(intent and intent.value in {"booking", "consultation"})
 
     # If LLM put booking date/time into current_* by mistake, recover it.
     if booking_like and not new_date and cur_date and not state.get(
@@ -133,7 +135,7 @@ def _merge_details(
 
 async def AppointmentDetailsExtractor(state: AestheticState) -> Command:
     message = state["message"]
-    classification = state.get("classification")
+    classification = coerce_classification(state.get("classification"))
     if classification is None:
         return Command(
             update={

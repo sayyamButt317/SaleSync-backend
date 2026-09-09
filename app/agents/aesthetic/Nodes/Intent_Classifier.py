@@ -14,6 +14,10 @@ from app.agents.aesthetic.utils.appointment_parse import (
     has_date_or_time,
     looks_like_slot_message,
 )
+from app.agents.aesthetic.utils.state_coerce import (
+    classification_intent,
+    coerce_classification,
+)
 
 INTENT_PROMPT = ChatPromptTemplate.from_messages(
     [
@@ -73,9 +77,9 @@ def _booking_context(state: AestheticState) -> str:
         value = state.get(key)
         if value:
             parts.append(f"{label}={value}")
-    prev = state.get("classification")
-    if prev is not None:
-        parts.append(f"previous_intent={prev.intent.value}")
+    prev_intent = classification_intent(state.get("classification"))
+    if prev_intent is not None:
+        parts.append(f"previous_intent={prev_intent.value}")
     return ", ".join(parts) if parts else "none"
 
 
@@ -84,8 +88,8 @@ def _force_booking_followup(state: AestheticState, message: str) -> bool:
         return True
     if booking_in_progress(state) and looks_like_slot_message(message):
         return True
-    prev = state.get("classification")
-    if prev and prev.intent in _BOOKING_FLOW and looks_like_slot_message(message):
+    prev_intent = classification_intent(state.get("classification"))
+    if prev_intent in _BOOKING_FLOW and looks_like_slot_message(message):
         return True
     return False
 
@@ -95,12 +99,11 @@ async def IntentClassifier(state: AestheticState) -> Command:
     print(f"Entering into Intent Classifier: {message}")
 
     if _force_booking_followup(state, message):
-        prev = state.get("classification")
-        intent = (
-            prev.intent
-            if prev and prev.intent in _BOOKING_FLOW
-            else Intent.BOOKING
-        )
+        prev_intent = classification_intent(state.get("classification"))
+        if prev_intent is not None and prev_intent in _BOOKING_FLOW:
+            intent = prev_intent
+        else:
+            intent = Intent.BOOKING
         classification = IntentClassification(intent=intent, confidence=0.95)
         print(f"[IntentClassifier] Forced follow-up intent={intent.value}")
         return Command(
@@ -117,6 +120,7 @@ async def IntentClassifier(state: AestheticState) -> Command:
             }
         ),
     )
+    classification = coerce_classification(classification) or classification
 
     if (
         classification.intent == Intent.OTHER
@@ -126,7 +130,6 @@ async def IntentClassifier(state: AestheticState) -> Command:
         classification = IntentClassification(intent=Intent.BOOKING, confidence=0.9)
 
     if classification.confidence < CONFIDENCE_THRESHOLD:
-        # Slot-looking replies should never die as "please rephrase".
         if looks_like_slot_message(message):
             classification = IntentClassification(
                 intent=Intent.BOOKING,

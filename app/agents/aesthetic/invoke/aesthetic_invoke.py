@@ -1,10 +1,9 @@
 from datetime import datetime, timezone
 import time
 from typing import Any, cast
-
+import traceback
 from fastapi import Request
 from langchain_core.runnables import RunnableConfig
-
 from app.agents.aesthetic.graph.aesthetic_graph import WhatsappAestheticGraph_app
 from app.agents.aesthetic.memory.ltm import (
     load_long_term_context,
@@ -62,6 +61,8 @@ async def AestheticInvoke(
             },
         }
     except Exception as exc:
+        print(f"[AestheticInvoke] FAILED: {exc}")
+        traceback.print_exc()
         return {
             "error": str(exc),
             "_meta": {

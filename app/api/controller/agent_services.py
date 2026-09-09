@@ -100,10 +100,13 @@ async def handle_whatsapp_events(request: Request):
             state["patient_name"] = user_name
         result = await AestheticInvoke(state, request=request)
 
+        meta = result.get("_meta") or {}
         print(
             f"[handle_whatsapp_events] aesthetic status="
-            f"{(result.get('_meta') or {}).get('status')}"
+            f"{meta.get('status')}"
         )
+        if meta.get("status") == "failed":
+            print(f"[handle_whatsapp_events] aesthetic error={result.get('error')}")
         return result
     except Exception as e:
         print(f"[handle_whatsapp_events] Error in handle_whatsapp_events: {e}")

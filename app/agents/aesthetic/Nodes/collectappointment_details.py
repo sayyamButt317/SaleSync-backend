@@ -3,6 +3,7 @@ from langgraph.types import Command
 
 from app.agents.aesthetic.state.aesthic_state import AestheticState, Intent
 from app.agents.aesthetic.utils.appointment_parse import booking_in_progress
+from app.agents.aesthetic.utils.state_coerce import coerce_classification
 
 NextNode = Literal[
     "schedule_appointment",
@@ -32,7 +33,7 @@ ROUTES: Final[dict[Intent, NextNode]] = {
 
 
 def IntentForCollectingAppointmentDetails(state: AestheticState) -> Intent:
-    classification = state.get("classification")
+    classification = coerce_classification(state.get("classification"))
     if classification is None:
         return Intent.OTHER
 
