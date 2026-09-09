@@ -96,3 +96,96 @@ async def get_conversation_by_thread_id(thread_id: str) -> dict[str, Any]:
         raise InternalServerErrorException(
             message=f"Error getting conversation: {e}"
         ) from e
+
+
+async def delete_conversation_by_thread_id(thread_id: str) -> dict[str, Any]:
+    """Delete every message for a WhatsApp number / thread_id."""
+    thread_id = (thread_id or "").strip()
+    if not thread_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="thread_id is required",
+        )
+
+    try:
+        supabase = get_supabase()
+        existing = (
+            supabase.table(MESSAGES_TABLE)
+            .select("id")
+            .eq("thread_id", thread_id)
+            .execute()
+        )
+        rows = _as_dict_rows(existing.data)
+        if not rows:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No conversation found for thread_id '{thread_id}'",
+            )
+
+        result = (
+            supabase.table(MESSAGES_TABLE)
+            .delete()
+            .eq("thread_id", thread_id)
+            .execute()
+        )
+        deleted = _as_dict_rows(result.data)
+        return {
+            "thread_id": thread_id,
+            "deleted_count": len(deleted) or len(rows),
+            "status": "deleted",
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[delete_conversation_by_thread_id] Error: {e}")
+        raise InternalServerErrorException(
+            message=f"Error deleting conversation: {e}"
+        ) from e
+
+
+async def delete_message_by_id(message_id: str) -> dict[str, Any]:
+    """Delete a single message by its id (any thread / number)."""
+    message_id = (message_id or "").strip()
+    if not message_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="message_id is required",
+        )
+
+    try:
+        supabase = get_supabase()
+        existing = (
+            supabase.table(MESSAGES_TABLE)
+            .select("id, thread_id, sender, message, timestamp")
+            .eq("id", message_id)
+            .limit(1)
+            .execute()
+        )
+        rows = _as_dict_rows(existing.data)
+        if not rows:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No message found for id '{message_id}'",
+            )
+
+        message = rows[0]
+        result = (
+            supabase.table(MESSAGES_TABLE)
+            .delete()
+            .eq("id", message_id)
+            .execute()
+        )
+        deleted = _as_dict_rows(result.data)
+        return {
+            "message_id": message_id,
+            "thread_id": message.get("thread_id"),
+            "deleted": deleted[0] if deleted else message,
+            "status": "deleted",
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[delete_message_by_id] Error: {e}")
+        raise InternalServerErrorException(
+            message=f"Error deleting message: {e}"
+        ) from e
