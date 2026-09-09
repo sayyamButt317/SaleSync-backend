@@ -199,7 +199,7 @@ async def delete_message_by_id(message_id: str) -> dict[str, Any]:
 
 
 async def _resolve_company(company_id: str) -> dict[str, Any]:
-    """Load businessDetails row for this company UUID."""
+    """Resolve company from businessDetails.id OR tenants.id (tenant_id)."""
     company_id = (company_id or "").strip()
     if not company_id:
         raise HTTPException(
@@ -208,20 +208,63 @@ async def _resolve_company(company_id: str) -> dict[str, Any]:
         )
 
     supabase = get_supabase()
-    result = (
-        supabase.table(config.SUPABASE_TABLE_BUSINESS_DETAILS)
-        .select("id, brand_name")
-        .eq("id", company_id)
-        .limit(1)
-        .execute()
+
+    # 1) businessDetails.id (register response company_id)
+    business = _first_row(
+        (
+            supabase.table(config.SUPABASE_TABLE_BUSINESS_DETAILS)
+            .select("id, brand_name")
+            .eq("id", company_id)
+            .limit(1)
+            .execute()
+        ).data
     )
-    company = _first_row(result.data)
-    if not company:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No company found for company_id '{company_id}'",
-        )
-    return company
+    if business:
+        return {
+            "business_id": str(business["id"]),
+            "tenant_id": None,
+            "brand_name": str(business.get("brand_name") or "").strip(),
+        }
+
+    # 2) tenants.id (JWT tenant_id / frontend often sends this)
+    tenant = _first_row(
+        (
+            supabase.table(config.SUPABASE_TABLE_TENANTS)
+            .select("id, name, slug")
+            .eq("id", company_id)
+            .limit(1)
+            .execute()
+        ).data
+    )
+    if tenant:
+        brand_name = str(tenant.get("name") or "").strip()
+        linked_business = None
+        if brand_name:
+            linked_business = _first_row(
+                (
+                    supabase.table(config.SUPABASE_TABLE_BUSINESS_DETAILS)
+                    .select("id, brand_name")
+                    .eq("brand_name", brand_name)
+                    .limit(1)
+                    .execute()
+                ).data
+            )
+        return {
+            "business_id": (
+                str(linked_business["id"]) if linked_business else None
+            ),
+            "tenant_id": str(tenant["id"]),
+            "brand_name": brand_name
+            or str((linked_business or {}).get("brand_name") or "").strip(),
+        }
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=(
+            f"No company found for id '{company_id}'. "
+            "Use business company_id or tenant_id from login/register."
+        ),
+    )
 
 
 async def list_bookings_by_company_id(
@@ -234,25 +277,32 @@ async def list_bookings_by_company_id(
     try:
         company = await _resolve_company(company_id)
         brand_name = str(company.get("brand_name") or "").strip()
+        business_id = company.get("business_id")
+        tenant_id = company.get("tenant_id")
         supabase = get_supabase()
         table = config.SUPABASE_TABLE_APPOINTMENT
 
-        # Prefer company_id; also match legacy companyname rows for this brand.
         bookings: list[dict[str, Any]] = []
-        try:
-            by_id = (
-                supabase.table(table)
-                .select("*")
-                .eq("company_id", company_id)
-                .order("created_at", desc=True)
-                .limit(limit)
-                .execute()
-            )
-            bookings = _as_dict_rows(by_id.data)
-        except Exception as e:
-            print(
-                f"[list_bookings_by_company_id] company_id filter skipped: {e}"
-            )
+        id_candidates = [
+            cid
+            for cid in (business_id, tenant_id, company_id)
+            if cid
+        ]
+        for cid in dict.fromkeys(id_candidates):
+            try:
+                by_id = (
+                    supabase.table(table)
+                    .select("*")
+                    .eq("company_id", cid)
+                    .order("created_at", desc=True)
+                    .limit(limit)
+                    .execute()
+                )
+                bookings.extend(_as_dict_rows(by_id.data))
+            except Exception as e:
+                print(
+                    f"[list_bookings_by_company_id] company_id={cid} skipped: {e}"
+                )
 
         if brand_name:
             try:
@@ -264,20 +314,8 @@ async def list_bookings_by_company_id(
                     .limit(limit)
                     .execute()
                 )
-                seen_ids: set[str] = {
-                    str(row.get("appointment_id") or row.get("id") or id(row))
-                    for row in bookings
-                }
-                for row in _as_dict_rows(by_name.data):
-                    key = str(
-                        row.get("appointment_id") or row.get("id") or id(row)
-                    )
-                    if key in seen_ids:
-                        continue
-                    seen_ids.add(key)
-                    bookings.append(row)
+                bookings.extend(_as_dict_rows(by_name.data))
             except Exception as e:
-                # Some schemas use company_name instead of companyname.
                 print(
                     f"[list_bookings_by_company_id] companyname filter "
                     f"failed, trying company_name: {e}"
@@ -290,18 +328,18 @@ async def list_bookings_by_company_id(
                     .limit(limit)
                     .execute()
                 )
-                seen_ids = {
-                    str(row.get("appointment_id") or row.get("id") or id(row))
-                    for row in bookings
-                }
-                for row in _as_dict_rows(by_name_alt.data):
-                    key = str(
-                        row.get("appointment_id") or row.get("id") or id(row)
-                    )
-                    if key in seen_ids:
-                        continue
-                    seen_ids.add(key)
-                    bookings.append(row)
+                bookings.extend(_as_dict_rows(by_name_alt.data))
+
+        # Dedupe merged rows.
+        seen_ids: set[str] = set()
+        unique: list[dict[str, Any]] = []
+        for row in bookings:
+            key = str(row.get("appointment_id") or row.get("id") or id(row))
+            if key in seen_ids:
+                continue
+            seen_ids.add(key)
+            unique.append(row)
+        bookings = unique
 
         if status_filter:
             wanted = status_filter.strip().lower()
@@ -321,7 +359,8 @@ async def list_bookings_by_company_id(
         bookings = bookings[:limit]
 
         return {
-            "company_id": company_id,
+            "company_id": business_id or company_id,
+            "tenant_id": tenant_id,
             "company_name": brand_name or None,
             "count": len(bookings),
             "bookings": bookings,
