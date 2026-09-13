@@ -19,14 +19,19 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     connect()
+    # Aesthetic agent never depends on Redis (Supabase STM).
+    from app.agents.aesthetic.graph.aesthetic_graph import WhatsappAestheticGraph_app
+
+    app.state.aesthetic_agent = WhatsappAestheticGraph_app
     try:
         await initialize_redis(app)
     except Exception as exc:
-        logging.exception("Redis init failed; continuing without agents: %s", exc)
-        app.state.aesthetic_agent = None
-        app.state.realestate_agent = None
+        logging.exception("Redis init failed; aesthetic still available: %s", exc)
+        app.state.aesthetic_agent = WhatsappAestheticGraph_app
+        app.state.realestate_agent = getattr(app.state, "realestate_agent", None)
         app.state.redis_exit_stack = None
         app.state.redis_checkpointer = None
+        app.state.redis_client = None
     yield
     try:
         await close_redis(app)

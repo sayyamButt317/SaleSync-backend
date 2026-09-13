@@ -49,6 +49,10 @@ class Config(BaseModel):
     PAGE_ACCESS_TOKEN: str = Field(default=env("PAGE_ACCESS_TOKEN"))
 
     REDIS_URL: str = Field(default=env("REDIS_URL"))
+    # Keep OFF on Redis Cloud Essentials — aesthetic STM uses Supabase instead.
+    ENABLE_REDIS_CHECKPOINT: str = Field(
+        default=env("ENABLE_REDIS_CHECKPOINT", "false")
+    )
     MESSAGE_FROM: str = Field(default=env("MESSAGE_FROM"))
 
     SUPABASE_TABLE_BUSINESS_DETAILS: str = Field(

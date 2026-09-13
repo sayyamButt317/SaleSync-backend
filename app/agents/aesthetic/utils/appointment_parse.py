@@ -95,12 +95,6 @@ def normalize_time(
     prior_time: str | None = None,
     source_text: str | None = None,
 ) -> str | None:
-    """Return HH:MM (24-hour) or None.
-
-    Bare times without am/pm inherit meridiem from prior_time when the
-    clock face matches (e.g. prior 19:00 + "7:00" → 19:00). Otherwise
-    clinic-style default: hours 1–7 without meridiem → PM.
-    """
     if not value:
         return None
     text = value.strip()

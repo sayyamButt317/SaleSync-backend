@@ -3,13 +3,17 @@ import time
 from typing import Any, cast
 import traceback
 from fastapi import Request
-from langchain_core.runnables import RunnableConfig
 from app.agents.aesthetic.graph.aesthetic_graph import WhatsappAestheticGraph_app
 from app.agents.aesthetic.memory.ltm import (
     load_long_term_context,
     merge_ltm_into_state,
 )
-from app.agents.aesthetic.memory.stm import get_aesthetic_agent, get_stm_config
+from app.agents.aesthetic.memory.stm import get_aesthetic_agent
+from app.agents.aesthetic.memory.supabase_stm import (
+    load_thread_stm,
+    merge_stm_into_state,
+    save_thread_stm,
+)
 from app.agents.aesthetic.state.aesthic_state import AestheticState
 
 
@@ -27,34 +31,40 @@ async def AestheticInvoke(
     start_time = time.time()
     try:
         state: dict[str, Any] = dict(payload)
+        thread_id = _as_optional_str(state.get("thread_id")) or _as_optional_str(
+            state.get("phone_number")
+        )
 
-        # Long-term memory: hydrate blanks from Supabase history / appointments.
+        # Short-term memory (Supabase) — booking slots across WhatsApp turns.
+        stm = await load_thread_stm(thread_id)
+        state = merge_stm_into_state(state, stm)
+
+        # Long-term memory: hydrate blanks from history / appointments.
         ltm = await load_long_term_context(
-            thread_id=_as_optional_str(state.get("thread_id")),
+            thread_id=thread_id,
             phone_number=_as_optional_str(state.get("phone_number")),
             company_name=_as_optional_str(state.get("company_name")),
         )
         state = merge_ltm_into_state(state, ltm)
         invoke_state = cast(AestheticState, state)
 
-        # Short-term memory: Redis checkpointer scoped by thread_id.
-        agent = get_aesthetic_agent(request.app) if request is not None else None
-        stm_config = get_stm_config(_as_optional_str(state.get("thread_id")))
+        agent = None
+        if request is not None:
+            agent = get_aesthetic_agent(request.app)
+        agent = agent or WhatsappAestheticGraph_app
 
-        if agent is not None and stm_config is not None:
-            final_state = await agent.ainvoke(
-                invoke_state,
-                config=cast(RunnableConfig, stm_config),
-            )
-        else:
-            # Fallback when Redis STM is unavailable (still runs the graph).
-            final_state = await WhatsappAestheticGraph_app.ainvoke(invoke_state)
+        # No Redis checkpointer — full state is loaded/saved via Supabase STM.
+        final_state = await agent.ainvoke(invoke_state)
+
+        if isinstance(final_state, dict):
+            await save_thread_stm(thread_id, final_state)
 
         return {
             "data": final_state,
             "_meta": {
                 "status": "success",
-                "stm": bool(agent is not None and stm_config is not None),
+                "stm": "supabase",
+                "stm_keys": sorted(stm.keys()),
                 "ltm_keys": sorted(ltm.keys()),
                 "duration_sec": round(time.time() - start_time, 3),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
