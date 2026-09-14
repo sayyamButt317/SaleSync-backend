@@ -9,6 +9,7 @@ from app.agents.realestate.invoke.realestate_invoke import RealEstateInvoke
 from app.agents.realestate.state.agentstate import RealEstateState
 from app.config.credentials_config import config
 from app.schema.agents.realestate_schema import RealEstateChatRequest
+from app.service.instagram.send_instagram_message import Send_Insta_Message
 
 router = APIRouter()
 
@@ -77,3 +78,8 @@ async def instagram_sales_chat(payload: InstagramSalesChatRequest):
         "company_id": company_id,
         "thread_id": f"{company_id}:{payload.instagram_user_id}",
     }
+
+
+@router.post("/instagram-send-message")
+async def instagram_send_message(message: str, recipient_id: str):
+    return await Send_Insta_Message(message, recipient_id)
