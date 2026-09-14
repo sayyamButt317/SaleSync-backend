@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 from app.api.controller.agent_services import handle_whatsapp_events
 from app.meta.privacy_policy import (
     get_privacy_policy,
@@ -7,6 +7,10 @@ from app.meta.privacy_policy import (
 from app.meta.whatsapp_webhook import (
     verify_webhook,
     verify_whatsapp_webhook,
+)
+from app.service.instagram.Instagram_ws_notification import (
+    handle_webhook as handle_instagram_webhook,
+    verify_webhook as verify_instagram_webhook,
 )
 
 router = APIRouter()
@@ -33,6 +37,24 @@ router.add_api_route(
     methods=["POST"],
     tags=["Meta"],
     name="handle_whatsapp_events",
+)
+
+# ============================================================
+# Instagram Webhook (e-commerce sales agent)
+# ============================================================
+router.add_api_route(
+    path="/instagram-webhook",
+    endpoint=verify_instagram_webhook,
+    methods=["GET"],
+    tags=["Meta"],
+    name="verify_instagram_webhook",
+)
+router.add_api_route(
+    path="/instagram-webhook",
+    endpoint=handle_instagram_webhook,
+    methods=["POST"],
+    tags=["Meta"],
+    name="handle_instagram_webhook",
 )
 
 # ============================================================
