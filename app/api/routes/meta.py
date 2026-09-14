@@ -55,8 +55,9 @@ router.add_api_route(
 )
 
 # ============================================================
-# Meta Verification / Callback
-# URL used in Meta app: https://backend.ishout.ae/api/meta/meta
+# Meta Verification / Callback (Instagram DMs)
+# Meta webhook URL: https://salesync-eta.vercel.app/api/meta/meta
+# Requires this FastAPI app to be what serves that host (or a proxy to it).
 # ============================================================
 router.add_api_route(
     path="/meta",

@@ -1,7 +1,7 @@
 """Instagram webhook verify + receive for Meta callback URL.
 
 Configured production URL:
-  https://backend.ishout.ae/api/meta/meta
+  https://salesync-eta.vercel.app/api/meta/meta
 """
 
 from __future__ import annotations
