@@ -1,14 +1,11 @@
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter
 from app.api.controller.agent_services import handle_whatsapp_events
 from app.meta.privacy_policy import (
     get_privacy_policy,
     get_terms_of_service,
 )
-from app.meta.whatsapp_webhook import (
-    verify_webhook,
-    verify_whatsapp_webhook,
-)
-from app.service.instagram.Instagram_ws_notification import (
+from app.meta.whatsapp_webhook import verify_whatsapp_webhook
+from app.meta.insta_webhook import (
     handle_webhook as handle_instagram_webhook,
     verify_webhook as verify_instagram_webhook,
 )
@@ -59,13 +56,21 @@ router.add_api_route(
 
 # ============================================================
 # Meta Verification / Callback
+# URL used in Meta app: https://backend.ishout.ae/api/meta/meta
 # ============================================================
 router.add_api_route(
     path="/meta",
-    endpoint=verify_webhook,
+    endpoint=verify_instagram_webhook,
     methods=["GET"],
     tags=["Meta"],
     name="verify_meta",
+)
+router.add_api_route(
+    path="/meta",
+    endpoint=handle_instagram_webhook,
+    methods=["POST"],
+    tags=["Meta"],
+    name="handle_meta_instagram_webhook",
 )
 # ============================================================
 # Privacy Policy
