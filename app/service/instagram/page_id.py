@@ -3,7 +3,7 @@ import json
 from app.config.credentials_config import config
 
 
-url = f"https://graph.facebook.com/v23.0/me/accounts&access_token={config.INSTAGRAM_PAGE_ACCESS_TOKEN}"
+url = f"https://graph.facebook.com/v23.0/me/accounts&access_token={config.INSTAPAGE_ACCESS_TOKEN}"
 response = requests.get(url)
 data = response.json()
 print(json.dumps(data, indent=4))

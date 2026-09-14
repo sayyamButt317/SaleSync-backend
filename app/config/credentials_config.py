@@ -17,7 +17,6 @@ class Config(BaseModel):
         or env("SUPABASE_ANON_KEY")
     )
 
-    # Optional direct Postgres URL (unused when using Supabase client)
     DATABASE_URL: str = Field(default=env("DATABASE_URL", ""))
     DB_HOST: str = Field(default=env("DB_HOST", ""))
     DB_PORT: int = Field(default=int(env("DB_PORT", "5432") or "5432"))
@@ -27,7 +26,6 @@ class Config(BaseModel):
 
     OPENAI_API_KEY: str = Field(default=env("OPENAI_API_KEY"))
     OPENAI_MODEL_NAME: str = Field(default=env("OPENAI_MODEL_NAME"))
-
     PORT: int = Field(default=int(env("PORT", "8000")))
 
     RECIPENT_NUMBER: str = Field(default=env("RECIPENT_NUMBER"))
@@ -100,6 +98,14 @@ class Config(BaseModel):
     SUPABASE_TABLE_USERS: str = Field(
         default=env("SUPABASE_TABLE_USERS", "users")
     )
-
+    INSTAGRAM_APP_ID: str = Field(default=env("INSTAGRAM_APP_ID"))
+    INSTAGRAM_APP_SECRET: str = Field(default=env("INSTAGRAM_APP_SECRET"))
+    INSTAGRAM_REDIRECT_URL: str = Field(default=env("INSTAGRAM_REDIRECT_URL"))
+    INSTAGRAM_ACCESS_TOKEN: str = Field(default=env("INSTAGRAM_ACCESS_TOKEN"))
+    INSTAGRAM_SESSIONID: str = Field(default=env("INSTAGRAM_SESSIONID"))
+    IG_GRAPH_API_VERSION: str = Field(default=env("IG_GRAPH_API_VERSION"))
+    IG_BUSINESS_ID: str = Field(default=env("IG_BUSINESS_ID"))
+    IG_USER_ID: str = Field(default=env("IG_USER_ID"))
+    INSTAPAGE_ACCESS_TOKEN: str = Field(default=env("INSTAPAGE_ACCESS_TOKEN"))
 
 config = Config()
