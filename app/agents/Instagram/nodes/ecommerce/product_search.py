@@ -1,7 +1,5 @@
 from __future__ import annotations
-
 from langgraph.types import Command
-
 from app.schema.instagram.sales_state import InstagramSalesState
 from app.service.ecommerce.products import format_product_line, search_products
 

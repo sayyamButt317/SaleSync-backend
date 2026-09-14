@@ -1,9 +1,6 @@
 """Load customer + history + handoff flags before routing."""
-
 from __future__ import annotations
-
 from langgraph.types import Command
-
 from app.schema.instagram.sales_state import InstagramSalesState
 from app.service.ecommerce.customers import create_customer, get_customer
 from app.service.ecommerce.messages import get_recent_messages, is_agent_paused

@@ -1,9 +1,6 @@
 """Route Instagram sales intents to tool nodes."""
-
 from __future__ import annotations
-
 from langgraph.types import Command
-
 from app.schema.instagram.sales_state import InstagramIntent, InstagramSalesState
 
 _ROUTES = {

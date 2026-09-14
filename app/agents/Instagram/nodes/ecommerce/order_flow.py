@@ -1,9 +1,6 @@
 """Order capture + explicit confirmation + create_order (Supabase)."""
-
 from __future__ import annotations
-
 from langgraph.types import Command
-
 from app.schema.instagram.sales_state import InstagramSalesState
 from app.service.ecommerce.customers import update_customer
 from app.service.ecommerce.orders import create_order
@@ -155,14 +152,15 @@ async def order_flow(state: InstagramSalesState) -> Command:
             },
             payment_method=str(update.get("payment_method") or "cod"),
         )
-        if state.get("customer_id"):
+        customer_id = state.get("customer_id")
+        if customer_id:
             await update_customer(
-                str(state["customer_id"]),
+                str(customer_id),
                 name=state.get("customer_name"),
                 phone=state.get("customer_phone"),
                 city=state.get("shipping_city"),
                 lead_status="customer",
-                last_product_id=str(product_id),
+                last_product_id=str(product_id) if product_id else None,
             )
         return Command(
             update={

@@ -1,14 +1,10 @@
 """LLM intent + slot extraction for Instagram sales DMs."""
-
 from __future__ import annotations
-
 from typing import cast
-
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 from langgraph.types import Command
 from pydantic import BaseModel, Field
-
 from app.schema.instagram.sales_state import InstagramIntent, InstagramSalesState
 
 
