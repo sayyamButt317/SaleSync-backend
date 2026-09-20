@@ -1,4 +1,3 @@
-"""Order capture + explicit confirmation + create_order (Supabase)."""
 from __future__ import annotations
 from langgraph.types import Command
 from app.schema.instagram.sales_state import InstagramSalesState
@@ -32,7 +31,6 @@ async def order_flow(state: InstagramSalesState) -> Command:
     company_id = str(state.get("company_id") or "")
     message = str(state.get("message") or "").lower()
 
-    # Resolve product from matched list / selection
     product_id = state.get("selected_product_id")
     if not product_id:
         matched = state.get("matched_products") or []
@@ -55,7 +53,6 @@ async def order_flow(state: InstagramSalesState) -> Command:
         "lead_status": "order_ready",
     }
 
-    # Explicit confirmation from this turn
     confirmed = bool(state.get("confirm_order"))
     if not confirmed and state.get("order_pending_confirm"):
         confirmed = any(
@@ -129,7 +126,6 @@ async def order_flow(state: InstagramSalesState) -> Command:
             goto="generate_response",
         )
 
-    # Explicit confirmation → create order in Supabase
     try:
         order = await create_order(
             company_id=company_id,

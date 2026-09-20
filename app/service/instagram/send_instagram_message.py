@@ -3,7 +3,7 @@ from app.config import config
 from app.core.exception import InternalServerErrorException
 
 
-async def Send_Insta_Message(message: str, recipient_id: str):
+async def SendInstagramMessage(message: str, recipient_id: str):
     if not message:
         raise InternalServerErrorException(message="Message is required")
     try:

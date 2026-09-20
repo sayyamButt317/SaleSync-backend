@@ -4,7 +4,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PYTHONPATH=/app
 
-# System deps (curl for debugging, locales, and CA certs)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        curl \

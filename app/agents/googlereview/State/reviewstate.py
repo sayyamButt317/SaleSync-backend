@@ -50,6 +50,8 @@ class GoogleReviewRequest(BaseModel):
     response_rules: List[str] = Field(default_factory=list)
     automation_mode: AutomationMode = AutomationMode.SEMI_AUTO
     notification_channels: List[str] = Field(default_factory=lambda: ["whatsapp"])
+    user_email: Optional[str] = None
+    review_name: Optional[str] = None
 
 
 class ReviewAnalysis(TypedDict, total=False):
@@ -103,6 +105,8 @@ class GoogleReviewState(TypedDict, total=False):
     brand_tone: str
     response_rules: List[str]
     automation_mode: str
+    user_email: Optional[str]
+    review_name: Optional[str]
 
     # Intelligence
     analysis: ReviewAnalysis

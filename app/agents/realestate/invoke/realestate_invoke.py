@@ -1,4 +1,5 @@
 from fastapi import Request
+from typing import Any
 from app.agents.realestate.state.agentstate import RealEstateState
 
 
@@ -15,7 +16,7 @@ _OUTPUT_KEYS = {
 async def RealEstateInvoke(
     request: Request,
     payload: RealEstateState,
-):
+) -> dict[str, Any]:
     company_id = payload.get("company_id")
     phone_number = payload.get("phone_number") or payload.get("session_id")
 

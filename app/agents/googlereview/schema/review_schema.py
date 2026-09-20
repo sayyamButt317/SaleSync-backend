@@ -55,3 +55,25 @@ class GoogleAuthCallbackResponse(BaseModel):
     user_email: str
     accounts: list[GoogleBusinessAccount]
     locations: list[GoogleBusinessLocation]
+
+
+class GoogleBusinessReview(BaseModel):
+    review_id: str
+    review_name: str | None = None
+    business_id: str
+    location_id: str
+    location_title: str | None = None
+    reviewer_name: str | None = None
+    review_text: str
+    rating: int
+    review_created_at: str
+    reply_comment: str | None = None
+
+
+class GoogleReviewsSyncRequest(BaseModel):
+    location_id: str | None = None
+    run_agent: bool = True
+    limit: int = Field(default=20, ge=1, le=100)
+    business_name: str | None = None
+    business_type: str = "general"
+    brand_tone: str = "professional and empathetic"

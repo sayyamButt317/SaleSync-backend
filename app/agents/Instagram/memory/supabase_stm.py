@@ -1,10 +1,6 @@
-"""Supabase STM for Instagram sales agent booking/cart continuity."""
-
 from __future__ import annotations
-
 from datetime import datetime, timezone
 from typing import Any
-
 from app.db.connection import get_supabase
 
 TABLE = "agent_thread_state"

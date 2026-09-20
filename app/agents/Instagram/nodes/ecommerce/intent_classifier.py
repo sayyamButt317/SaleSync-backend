@@ -1,4 +1,3 @@
-"""LLM intent + slot extraction for Instagram sales DMs."""
 from __future__ import annotations
 from typing import cast
 from langchain_core.prompts import ChatPromptTemplate
@@ -44,20 +43,15 @@ PLAN_PROMPT = ChatPromptTemplate.from_messages(
             "system",
             """
 You plan turns for an Instagram fashion e-commerce sales agent in Pakistan (PKR).
-
 Known context:
 {context}
-
 Recent chat:
 {recent_chat}
-
 Classify intent and extract slots from the latest message only.
 Never invent product names or prices — only extract what the user said.
-
 Intents: product_search, product_details, product_recommendation, price,
 availability, order, order_status, delivery, payment, faq, complaint,
 human_handoff, other
-
 Rules:
 - "show me black dresses under 8k" → product_search (category/color/max_price)
 - "I need something for a wedding" → product_recommendation
@@ -162,7 +156,6 @@ async def intent_classifier(state: InstagramSalesState) -> Command:
         update["confirm_order"] = True
         update["intent"] = InstagramIntent.ORDER.value
 
-    # Resolve numbered selection against matched products
     idx = plan.selected_index or state.get("selected_index")
     matched = state.get("matched_products") or []
     if idx and matched and 1 <= int(idx) <= len(matched):

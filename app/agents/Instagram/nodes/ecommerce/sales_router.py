@@ -22,7 +22,6 @@ _ROUTES = {
 
 async def sales_router(state: InstagramSalesState) -> Command:
     intent = str(state.get("intent") or InstagramIntent.OTHER.value)
-    # Continue open order capture when fields are still missing
     awaiting = state.get("awaiting_order_fields") or []
     if awaiting and intent not in {
         InstagramIntent.HUMAN_HANDOFF.value,

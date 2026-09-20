@@ -5,7 +5,6 @@ from app.service.ecommerce.messages import save_ig_message
 
 
 async def save_inbound(state: InstagramSalesState) -> Command:
-    """Optional: inbound already saved by webhook; no-op friendly."""
     return Command(update={}, goto="load_context")
 
 

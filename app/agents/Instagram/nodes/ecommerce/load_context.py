@@ -1,4 +1,3 @@
-"""Load customer + history + handoff flags before routing."""
 from __future__ import annotations
 from langgraph.types import Command
 from app.schema.instagram.sales_state import InstagramSalesState
