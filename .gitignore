@@ -1,18 +1,17 @@
 .ipynb
-.env
 .env.bak
 .venv
 .pytest_cache
 .ruff_cache
 .mypy_cache
-.vscode
 .idea
 .pytest_cache
 .ruff_cache
 .mypy_cache
-.vscode
 .idea
 
 .DS_Store
 __pycache__
 /venv
+config.bat
+node_modules

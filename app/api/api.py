@@ -16,7 +16,7 @@ api_router.include_router(agents_router, prefix="/api/agents", tags=["Agents"])
 api_router.include_router(company_router, prefix="/api/company", tags=["Company"])
 api_router.include_router(
     google_business_router,
-    prefix="/api/google/business",
-    tags=["Google Business"],
+    prefix="/api/connectors",
+    tags=["Connector"],
 )
 api_router.include_router(websocket_router, prefix="/api/ws", tags=["WebSocket"])

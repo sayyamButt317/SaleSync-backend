@@ -29,7 +29,7 @@ from app.service.google.business_profile import (
 router = APIRouter()
 
 
-@router.get("/connect-google-business")
+@router.get("/google-business")
 async def connect_google_business(request: Request):
     """Start Google OAuth to connect a Business Profile."""
     google = get_google_oauth_client()
